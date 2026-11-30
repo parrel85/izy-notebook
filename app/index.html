@@ -2123,9 +2123,7 @@ const menus = [
   {label:'Fogl&io', items: () => [
     ...Object.entries(PAPERS).map(([k, p], i) => ({label: '&' + (i + 1) + ' ' + p.label, act:() => setPaper(k), check:() => db.settings.paper === k})),
     {sep:1},
-    {label:'&Margine rosso', act:() => toggle('margin'), check:() => db.settings.margin},
-    {sep:1},
-    {label:'Stile m&oderno', act:() => setTheme(db.settings.theme === 'moderno' ? 'w31' : 'moderno'), check:() => db.settings.theme === 'moderno'}
+    {label:'&Margine rosso', act:() => toggle('margin'), check:() => db.settings.margin}
   ]},
   {label:'&?', items: () => [
     {label:'&Guida rapida', key:'F1', act:showHelp},
