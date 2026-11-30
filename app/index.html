@@ -164,7 +164,7 @@ select.w31,input.w31{height:22px;border:1px solid #000;background:#fff;font-weig
   body,#app,#win{position:static;overflow:visible;background:#fff;border:0;padding:0;height:auto}
   #titlebar,#menubar,#toolbar,#statusbar,.menu,.dlg,.dlg-ov{display:none!important}
   #sheet{overflow:visible;background:#fff}
-  #page{display:block;max-width:none;border:0;min-height:297mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #page{display:block;max-width:none;border:0;min-height:100vh;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #editor{min-height:0}
   #pagefoot{position:fixed;bottom:6mm;right:12mm}
   body.print-blank #page{background:#fff!important}
@@ -1667,7 +1667,7 @@ ${margin ? '.page::before{content:"";position:absolute;top:0;bottom:0;left:20mm;
 .ed a{color:#0000c8;text-decoration:underline}
 .ed img{display:inline-block;vertical-align:bottom;max-width:100%;height:auto}
 .foot{position:absolute;right:12mm;bottom:5mm;font:2.8mm/1 Consolas,"Lucida Console",Menlo,monospace;color:#8a8a8a}
-@media print{html,body{background:${opt.paper ? '#fffef6' : '#fff'}}.page{margin:0}.foot{position:fixed;bottom:6mm}}
+@media print{html,body{background:${opt.paper ? '#fffef6' : '#fff'}}.page{margin:0;min-height:100vh}.foot{position:fixed;bottom:6mm}}
 </style></head><body><div class="page"${opt.paper ? '' : ' style="background:#fff"'}><div class="ed">${c.innerHTML}</div>${opt.foot ? `<div class="foot">${esc(footText(cur))}</div>` : ''}</div>${autoPrint ? '<script>addEventListener("load",()=>setTimeout(()=>print(),300))<\/script>' : ''}</body></html>`;
 }
 async function exportHtml(){ const html = await printableHtml(false); download(safeName(cur.title) + '.html', html, 'text/html'); }
