@@ -7,8 +7,8 @@
 **Un blocco note con la carta del quaderno di scuola, i menu di Windows 3.1 e i collegamenti tra note di Tomboy.**
 Le note sono semplici file Markdown in una cartella tua.
 
-[![Scarica](https://img.shields.io/github/v/release/parrel85/quaderno?label=scarica&color=000080)](https://github.com/parrel85/quaderno/releases/latest)
-[![Prova nel browser](https://img.shields.io/badge/prova-nel%20browser-008080)](https://parrel85.github.io/quaderno/)
+[![Scarica](https://img.shields.io/github/v/release/parrel85/izy-notebook?label=scarica&color=000080)](https://github.com/parrel85/izy-notebook/releases/latest)
+[![Prova nel browser](https://img.shields.io/badge/prova-nel%20browser-008080)](https://parrel85.github.io/izy-notebook/)
 [![Licenza MIT](https://img.shields.io/badge/licenza-MIT-c0c0c0)](LICENSE)
 
 ![Quaderno](docs/img/principale.png)

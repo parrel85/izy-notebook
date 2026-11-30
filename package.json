@@ -77,13 +77,13 @@
       "artifactName": "${productName}-${version}-portable.${ext}"
     }
   },
-  "homepage": "https://github.com/parrel85/quaderno",
+  "homepage": "https://github.com/parrel85/izy-notebook",
   "repository": {
     "type": "git",
-    "url": "https://github.com/parrel85/quaderno.git"
+    "url": "https://github.com/parrel85/izy-notebook.git"
   },
   "bugs": {
-    "url": "https://github.com/parrel85/quaderno/issues"
+    "url": "https://github.com/parrel85/izy-notebook/issues"
   },
   "keywords": [
     "notepad",

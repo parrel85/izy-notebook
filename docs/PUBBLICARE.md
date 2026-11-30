@@ -1,11 +1,11 @@
 # Come pubblicare Quaderno su GitHub
 
-Guida per il repository `parrel85/quaderno`.
+Guida per il repository `parrel85/izy-notebook`.
 
 ## 1. Creare il repository (una volta sola)
 
 1. Su github.com: **+ → New repository**.
-2. Nome: `quaderno`. Descrizione: *Blocco note a quadretti in stile Windows 3.1 con collegamenti tra note alla Tomboy*.
+2. Nome: `izy-notebook`. Descrizione: *Blocco note a quadretti in stile Windows 3.1 con collegamenti tra note alla Tomboy*.
 3. **Public**. Non aggiungere README, .gitignore o licenza: sono già nella cartella.
 4. **Create repository**.
 
@@ -24,7 +24,7 @@ git init
 git add .
 git commit -m "Quaderno 1.2.0"
 git branch -M main
-git remote add origin https://github.com/parrel85/quaderno.git
+git remote add origin https://github.com/parrel85/izy-notebook.git
 git push -u origin main
 ```
 
@@ -36,7 +36,7 @@ Nella pagina del repository vuoto: *uploading an existing file* → trascina **i
 1. Repository → **Settings → Pages**.
 2. *Build and deployment → Source*: **GitHub Actions**.
 3. **Actions → Pubblica versione browser → Run workflow**.
-4. Dopo un minuto è online su **https://parrel85.github.io/quaderno/**. Da lì in poi si aggiorna da sola a ogni modifica di `app/`.
+4. Dopo un minuto è online su **https://parrel85.github.io/izy-notebook/**. Da lì in poi si aggiorna da sola a ogni modifica di `app/`.
 
 ## 4. Creare una versione da scaricare (Release)
 Ogni volta che vuoi pubblicare gli eseguibili:
@@ -55,6 +55,6 @@ Per una prova senza pubblicare: **Actions → Build Quaderno → Run workflow**.
 
 ## 5. Ritocchi facoltativi alla pagina del repository
 - Nella colonna di destra, la rotellina accanto ad *About*:
-  - **Website**: `https://parrel85.github.io/quaderno/`;
+  - **Website**: `https://parrel85.github.io/izy-notebook/`;
   - **Topics**: `notepad`, `markdown`, `tomboy`, `electron`, `windows-31`, `notes`.
 - **Settings → General → Social preview**: carica `docs/img/principale.png`. È l'immagine che appare quando condividi il link.
