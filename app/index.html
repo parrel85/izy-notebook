@@ -393,7 +393,7 @@ function ensureNums(){
     list.filter(n => !n.num).sort((a, b) => (a.created || 0) - (b.created || 0) || a.title.localeCompare(b.title, 'it')).forEach(n => { n.num = ++max; });
   }
 }
-const dateText = n => n ? new Date(n.modified).toLocaleDateString('it-IT', {day:'2-digit', month:'2-digit', year:'numeric'}) : '';
+const dateText = n => n ? 'DATA: ' + new Date(n.modified).toLocaleDateString('it-IT', {day:'numeric', month:'long', year:'numeric'}) : '';
 const footText = n => n ? `${nbName(n.nb)} \u00b7 nota n. ${n.num || '-'}` : '';
 function createNote(title, html, nb = activeNb()){
   const n = {id:uid(), title, nb, html: html || `<div>${esc(title)}</div><div><br></div>`, created:now(), modified:now(), _w:true};
@@ -1948,7 +1948,7 @@ async function printNote(){
         h('div', {class:'grp'}, h('div', {class:'grpt'}, 'Pagina'),
           h('label', {class:'chk'}, rPaper, `Con il foglio: ${p.label}${db.settings.margin && p.cls !== '' ? ' e margine rosso' : ''}`),
           h('label', {class:'chk'}, rBlank, 'Pagina bianca (solo testo e immagini)')),
-        h('label', {class:'chk'}, cDate, `In alto a destra: data dell'ultima modifica (${dateText(cur)})`),
+        h('label', {class:'chk'}, cDate, `In alto a destra: ${dateText(cur)}`),
         h('label', {class:'chk'}, cFoot, `In fondo alla pagina: ${footText(cur)}`),
         inFrame ? h('p', {class:'pnote', style:'margin-top:10px'}, 'Qui Quaderno è aperto dentro un riquadro protetto e il browser blocca la stampa: verrà scaricata una pagina stampabile che, aperta, si stampa da sola.') : '');
     },
