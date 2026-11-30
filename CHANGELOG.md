@@ -6,6 +6,7 @@
 - **Data in alto a destra** sul foglio: è la data dell'ultima modifica e si aggiorna da sola quando modifichi la nota. Nella finestra di stampa puoi scegliere se stamparla.
 - La pagina stampabile scaricata segue lo stile scelto e include il carattere.
 - Cambiando tipo di foglio il foglio non si sposta più di lato (lo spazio della barra di scorrimento resta sempre riservato).
+- Corretto: se la pagina veniva nascosta mentre la nota si salvava (cambio di scheda, pannello chiuso), il titolo della nota diventava tutto il testo di seguito. Le note già colpite si riparano da sole all'apertura, compresi i collegamenti.
 - **Stampa**: corretta la pagina vuota in più che usciva con carta Letter o con stampanti che non stampano fino al bordo.
 
 ## 1.3.0

@@ -996,7 +996,8 @@ function closestLink(n){
   return a && editor.contains(a) ? a : null;
 }
 function getTitle(){
-  const t = (editor.innerText || '').split('\n')[0].replace(/\s+/g, ' ').trim();
+  // dalla struttura della nota, non da innerText: a pagina nascosta innerText perde gli a capo
+  const t = (linesOf(editor)[0] || '').replace(/\s+/g, ' ').trim();
   return t || 'Senza titolo';
 }
 function selInEditor(){
@@ -1038,6 +1039,13 @@ function openNote(id, {push = true, selTitle = false} = {}){
   editor.innerHTML = sanitize(n.html) || '<div><br></div>';
   // normalizza senza segnare modifiche: aprire una nota non deve riscriverne il file
   n.html = cleanHTML();
+  // ripara un titolo che non corrisponde più alla prima riga (es. salvato a pagina nascosta)
+  const t1 = getTitle();
+  if (t1 !== n.title && !findByTitle(t1, n.id)){
+    const old = n.title; n.title = t1; n._w = true; openedTitle = t1;
+    if (backend && n.file){ const nf = fileNameFor(n); if (nf !== n.file){ if (!n._renameFrom) n._renameFrom = n.file; n.file = nf; } }
+    renameLinks(old, t1); persist();
+  }
   if (push){
     hist = hist.slice(0, hpos + 1);
     if (hist[hpos] !== id){ hist.push(id); hpos = hist.length - 1; }
@@ -1791,7 +1799,7 @@ function download(name, text, type){
   const a = h('a', {href:url, download:name}); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-function exportTxt(){ flushEdit(); download(safeName(cur.title) + '.txt', editor.innerText.replace(/\n/g, '\r\n'), 'text/plain'); }
+function exportTxt(){ flushEdit(); download(safeName(cur.title) + '.txt', linesOf(editor).join('\r\n'), 'text/plain'); }
 /* caratteri del tema Moderno incorporati (se non si riesce a leggerli, restano quelli di sistema) */
 async function embedFonts(){
   const list = [['Hanken Grotesk', 'fonts/hanken-grotesk-latin-wght-normal.woff2', '100 900']];
@@ -2294,7 +2302,7 @@ function updateChrome(){
   }
   $('#title').textContent = document.title;
   if (tbBack){ tbBack.disabled = hpos <= 0; tbFwd.disabled = hpos >= hist.length - 1; }
-  const words = ((editor.innerText || '').match(/[\p{L}\p{N}]+/gu) || []).length;
+  const words = (linesOf(editor).join(' ').match(/[\p{L}\p{N}]+/gu) || []).length;
   $('#st-words').textContent = `${words} parole`;
   $('#st-count').textContent = `${db.notes.length} note`;
   updateStatus();
