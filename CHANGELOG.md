@@ -2,6 +2,7 @@
 
 ## 1.4.0
 - **Stile Moderno**: un interruttore (nella barra di stato o in *Foglio → Stile moderno*) passa dallo stile Windows 3.1 a uno stile chiaro e pulito: foglio appena off-white, testo e titoli in Hanken Grotesk, margine opzionale in rosso corallo. La scelta resta salvata. Il carattere è incluso nell'app e funzionano anche senza internet.
+- **Data in alto a destra** sul foglio: è la data dell'ultima modifica e si aggiorna da sola quando modifichi la nota. Nella finestra di stampa puoi scegliere se stamparla.
 - La pagina stampabile scaricata segue lo stile scelto e include il carattere.
 - **Stampa**: corretta la pagina vuota in più che usciva con carta Letter o con stampanti che non stampano fino al bordo.
 

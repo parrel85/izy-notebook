@@ -29,7 +29,7 @@ Le note sono semplici file Markdown in una cartella tua.
 - **Immagini**: le incolli, le trascini sul foglio o le inserisci da menu. Si ridimensionano al 25/50/100%.
 - **I tuoi file, in chiaro**: una nota è un file `.md`, un quaderno è una cartella. Si aprono anche con Obsidian, VS Code o il Blocco note.
 - Ricarica automatica se un file cambia da fuori (OneDrive, un altro PC), con avviso in caso di conflitto. Le note eliminate vanno in un cestino.
-- In fondo al foglio, il **quaderno e il numero progressivo** della nota. Si stampa **con il foglio o su pagina bianca**.
+- In alto a destra la **data dell'ultima modifica**, che si aggiorna da sola. In fondo al foglio, il **quaderno e il numero progressivo** della nota. Si stampa **con il foglio o su pagina bianca**.
 - Import delle vecchie note **Tomboy / Gnote** (`.note`).
 
 <table>

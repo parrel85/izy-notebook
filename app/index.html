@@ -87,6 +87,7 @@ select.w31,input.w31{height:22px;border:1px solid #000;background:#fff;font-weig
 #editor a.nl{color:#0000c8;text-decoration:underline;cursor:pointer}
 #editor a.nl.broken{color:#b00000;text-decoration-style:dashed}
 #editor u{text-decoration-thickness:1px;text-underline-offset:2px}
+#pagedate{position:absolute;right:12mm;top:4mm;font:2.8mm/1 var(--mono);color:#8a8a8a;pointer-events:none;-webkit-user-select:none;user-select:none;white-space:nowrap}
 #pagefoot{position:absolute;right:12mm;bottom:5mm;font:2.8mm/1 var(--mono);color:#8a8a8a;pointer-events:none;-webkit-user-select:none;user-select:none;white-space:nowrap}
 .grp{position:relative;border:1px solid #000;padding:12px 10px 8px;margin:6px 0 12px}
 .grpt{position:absolute;top:-8px;left:8px;background:#fff;padding:0 4px}
@@ -232,7 +233,7 @@ body.moderno #editor a.nl{color:var(--m-ink);text-decoration-color:var(--m-acc);
 body.moderno #editor a.nl:hover{color:var(--m-acc)}
 body.moderno #editor a.nl.broken{color:var(--m-acc);text-decoration-style:dashed}
 body.moderno #editor img.sel{outline:2px solid var(--m-acc)}
-body.moderno #pagefoot{font:500 2.4mm/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--m-soft)}
+body.moderno #pagedate,body.moderno #pagefoot{font:500 2.4mm/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--m-soft)}
 body.moderno ::highlight(find){background-color:var(--m-acc);color:#fff}
 body.moderno .imgbar{padding:4px;background:var(--m-panel);border:0;border-radius:999px;box-shadow:0 0 0 1px var(--m-line),0 10px 30px rgba(0,0,0,.12)}
 body.moderno .imgbar .btn{height:24px;padding:0 10px}
@@ -289,6 +290,7 @@ body.moderno ::-webkit-scrollbar-corner{background:transparent}
   body.print-blank #page{background:#fff!important}
   body.print-blank #page::before{display:none}
   body.print-nofoot #pagefoot{display:none}
+  body.print-nodate #pagedate{display:none}
   body.moderno #sheet{padding:0}
   body.moderno #page{box-shadow:none;border-radius:0}
 }
@@ -305,7 +307,7 @@ body.moderno ::-webkit-scrollbar-corner{background:transparent}
   </div>
   <div id="menubar"></div>
   <div id="toolbar"></div>
-  <div id="sheet"><div id="page"><div id="editor" contenteditable="true" spellcheck="false"></div><div id="pagefoot"></div></div></div>
+  <div id="sheet"><div id="page"><div id="pagedate"></div><div id="editor" contenteditable="true" spellcheck="false"></div><div id="pagefoot"></div></div></div>
   <div id="statusbar">
     <div class="sp" id="st-msg">Pronto</div>
     <div class="sp" id="st-words"></div>
@@ -391,6 +393,7 @@ function ensureNums(){
     list.filter(n => !n.num).sort((a, b) => (a.created || 0) - (b.created || 0) || a.title.localeCompare(b.title, 'it')).forEach(n => { n.num = ++max; });
   }
 }
+const dateText = n => n ? new Date(n.modified).toLocaleDateString('it-IT', {day:'2-digit', month:'2-digit', year:'numeric'}) : '';
 const footText = n => n ? `${nbName(n.nb)} \u00b7 nota n. ${n.num || '-'}` : '';
 function createNote(title, html, nb = activeNb()){
   const n = {id:uid(), title, nb, html: html || `<div>${esc(title)}</div><div><br></div>`, created:now(), modified:now(), _w:true};
@@ -1770,7 +1773,7 @@ async function embedFonts(){
   return css;
 }
 /* pagina HTML autonoma con il foglio scelto (quadretti, margine, immagini incorporate) */
-async function printableHtml(autoPrint, opt = {paper:true, foot:true}){
+async function printableHtml(autoPrint, opt = {paper:true, foot:true, date:true}){
   flushEdit();
   const k = PAPERS[db.settings.paper] ? db.settings.paper : 'q5', p = PAPERS[k], pitch = PITCH[k];
   const c = editor.cloneNode(true);
@@ -1810,8 +1813,9 @@ ${margin ? `.page::before{content:"";position:absolute;top:0;bottom:0;left:20mm;
 .ed a{${T.link};text-decoration:underline}
 .ed img{display:inline-block;vertical-align:bottom;max-width:100%;height:auto}
 .foot{position:absolute;right:12mm;bottom:5mm;font:${T.foot}}
+.date{position:absolute;right:12mm;top:4mm;font:${T.foot}}
 @media print{html,body{background:${opt.paper ? paperBg : '#fff'}}.page{margin:0;min-height:100vh}.foot{position:fixed;bottom:6mm}}
-</style></head><body><div class="page"${opt.paper ? '' : ' style="background:#fff"'}><div class="ed">${c.innerHTML}</div>${opt.foot ? `<div class="foot">${esc(footText(cur))}</div>` : ''}</div>${autoPrint ? '<script>addEventListener("load",()=>setTimeout(()=>print(),300))<\/script>' : ''}</body></html>`;
+</style></head><body><div class="page"${opt.paper ? '' : ' style="background:#fff"'}>${opt.date ? `<div class="date">${esc(dateText(cur))}</div>` : ''}<div class="ed">${c.innerHTML}</div>${opt.foot ? `<div class="foot">${esc(footText(cur))}</div>` : ''}</div>${autoPrint ? '<script>addEventListener("load",()=>setTimeout(()=>print(),300))<\/script>' : ''}</body></html>`;
 }
 async function exportHtml(){ const html = await printableHtml(false); download(safeName(cur.title) + '.html', html, 'text/html'); }
 function exportMd(){ flushEdit(); download(safeFile(cur.title) + '.md', serializeNote(cur), 'text/markdown'); }
@@ -1931,25 +1935,27 @@ const inFrame = (() => { try { return window.self !== window.top; } catch(e){ re
 async function printNote(){
   if (!cur) return;
   commit();
-  const o = Object.assign({paper:true, foot:true}, db.settings.print || {});
+  const o = Object.assign({paper:true, foot:true, date:true}, db.settings.print || {});
   const p = PAPERS[db.settings.paper] || PAPERS.q5;
-  let rPaper, rBlank, cFoot;
+  let rPaper, rBlank, cFoot, cDate;
   const go = await new Promise(res => dialog({title:'Stampa', width:430,
     build: b => {
       rPaper = h('input', {type:'radio', name:'qprint'}); rBlank = h('input', {type:'radio', name:'qprint'});
       rPaper.checked = o.paper; rBlank.checked = !o.paper;
       cFoot = h('input', {type:'checkbox'}); cFoot.checked = o.foot;
+      cDate = h('input', {type:'checkbox'}); cDate.checked = o.date;
       b.append(
         h('div', {class:'grp'}, h('div', {class:'grpt'}, 'Pagina'),
           h('label', {class:'chk'}, rPaper, `Con il foglio: ${p.label}${db.settings.margin && p.cls !== '' ? ' e margine rosso' : ''}`),
           h('label', {class:'chk'}, rBlank, 'Pagina bianca (solo testo e immagini)')),
+        h('label', {class:'chk'}, cDate, `In alto a destra: data dell'ultima modifica (${dateText(cur)})`),
         h('label', {class:'chk'}, cFoot, `In fondo alla pagina: ${footText(cur)}`),
         inFrame ? h('p', {class:'pnote', style:'margin-top:10px'}, 'Qui Quaderno è aperto dentro un riquadro protetto e il browser blocca la stampa: verrà scaricata una pagina stampabile che, aperta, si stampa da sola.') : '');
     },
     buttons: [{label: inFrame ? 'Scarica pagina stampabile' : 'Stampa', def:true, value:'go'}, {label:'Annulla', value:null}],
     onClose: r => res(r === 'go')}));
   if (!go) return;
-  const opt = {paper: rPaper.checked, foot: cFoot.checked};
+  const opt = {paper: rPaper.checked, foot: cFoot.checked, date: cDate.checked};
   db.settings.print = opt; saveSettings();
   if (inFrame){
     download(safeName(cur.title) + ' - stampa.html', await printableHtml(true, opt), 'text/html');
@@ -1958,9 +1964,10 @@ async function printNote(){
   }
   document.body.classList.toggle('print-blank', !opt.paper);
   document.body.classList.toggle('print-nofoot', !opt.foot);
+  document.body.classList.toggle('print-nodate', !opt.date);
   setTimeout(() => window.print(), 50);
 }
-addEventListener('afterprint', () => document.body.classList.remove('print-blank', 'print-nofoot'));
+addEventListener('afterprint', () => document.body.classList.remove('print-blank', 'print-nofoot', 'print-nodate'));
 
 /* ---------- Guida / Informazioni ---------- */
 function showHelp(){
@@ -2218,6 +2225,7 @@ function updateChrome(){
   const t = cur ? cur.title : '';
   document.title = t ? `Quaderno - ${cur.nb ? cur.nb + ' - ' : ''}${t}` : 'Quaderno';
   $('#pagefoot').textContent = footText(cur);
+  $('#pagedate').textContent = dateText(cur);
   if (nbSel){
     const list = notebooks(), v = cur ? cur.nb || '' : '';
     const key = JSON.stringify(list);
