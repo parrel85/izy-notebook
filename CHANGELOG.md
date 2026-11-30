@@ -1,5 +1,10 @@
 # Novità
 
+## 1.4.0
+- **Stile Moderno**: un interruttore (nella barra di stato o in *Foglio → Stile moderno*) passa dallo stile Windows 3.1 a uno stile chiaro e pulito: foglio appena off-white, testo in Hanken Grotesk, titolo della nota in Instrument Serif, margine opzionale in rosso corallo. La scelta resta salvata. I caratteri sono inclusi nell'app e funzionano anche senza internet.
+- La pagina stampabile scaricata segue lo stile scelto e include i caratteri.
+- **Stampa**: corretta la pagina vuota in più che usciva con carta Letter o con stampanti che non stampano fino al bordo.
+
 ## 1.3.0
 - In fondo al foglio compaiono il **quaderno** e il **numero progressivo** della nota. Il numero è salvato nel file (`numero:`) e resta lo stesso nel tempo. Se sposti la nota in un altro quaderno, riceve il numero successivo di quel quaderno.
 - **Finestra di stampa**: scegli se stampare con il foglio (quadretti, puntini, righe, margine) o su pagina bianca, e se stampare il quaderno e il numero in fondo alla pagina.
