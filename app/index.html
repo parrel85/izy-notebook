@@ -158,6 +158,126 @@ select.w31,input.w31{height:22px;border:1px solid #000;background:#fff;font-weig
 ::-webkit-scrollbar-button:single-button:horizontal:increment{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7'%3E%3Cpath d='M0 0l4 3.5L0 7z'/%3E%3C/svg%3E")}
 ::-webkit-scrollbar-corner{background:var(--gray)}
 
+/* ---------- Tema "Moderno" (attivo con body.moderno) ---------- */
+@font-face{font-family:"Hanken Grotesk";src:url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2-variations");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url("fonts/instrument-serif-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+#btn-close{display:none}
+body.moderno{
+  --m-bg:#ECECEC; --m-ink:#1E1E1E; --m-mute:#8C8C8C; --m-soft:#B8B8B8; --m-line:rgba(30,30,30,.12); --m-hover:rgba(30,30,30,.07);
+  --m-acc:#FF4949; --m-paper:#FCFBF8; --m-panel:#F7F7F5;
+  --sans:"Hanken Grotesk","Helvetica Neue",Helvetica,Arial,sans-serif; --display:"Instrument Serif",Georgia,"Times New Roman",serif;
+  --ui:var(--sans); --navy:var(--m-ink);
+  --grid:rgba(30,30,30,.075); --dot:rgba(30,30,30,.26); --ink:rgba(30,30,30,.13); --redline:rgba(255,73,73,.85);
+  background:var(--m-bg);font:400 12.5px/1.35 var(--sans);color:var(--m-ink);-webkit-font-smoothing:antialiased
+}
+body.moderno #app{border:0;padding:0;background:var(--m-bg)}
+body.moderno #win{border:0;background:var(--m-bg)}
+/* barra del titolo */
+body.moderno #titlebar{height:36px;align-items:center;gap:2px;padding:0 8px 0 14px;background:transparent;border:0}
+body.moderno #sysbox{width:22px;height:22px;border:0;border-radius:50%;background:transparent;transition:background .2s}
+body.moderno #sysbox i{width:9px;height:9px;border:0;border-radius:50%;background:var(--m-acc);box-shadow:none}
+body.moderno #sysbox:hover,body.moderno #sysbox.open{background:var(--m-hover)}
+body.moderno #title{color:var(--m-ink);text-align:left;font-weight:500;letter-spacing:.01em;line-height:36px;padding:0 8px}
+body.moderno .wbtn{width:30px;height:26px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--m-ink);font:400 14px/1 var(--sans);transition:background .2s,color .2s}
+body.moderno .wbtn span{display:none}
+body.moderno #btn-min::before{content:"\2013"}
+body.moderno #btn-max::before{content:"";width:9px;height:9px;border:1.3px solid currentColor;border-radius:2px}
+body.moderno #btn-close{display:grid}
+body.moderno #btn-close::before{content:"\00d7";font-size:18px}
+body.moderno .wbtn:hover{background:var(--m-hover)}
+body.moderno #btn-close:hover{background:var(--m-acc);color:#fff}
+body.moderno .wbtn:active{box-shadow:none;background:rgba(30,30,30,.12)}
+/* menu */
+body.moderno #menubar{height:28px;padding-left:10px;background:transparent;border:0}
+body.moderno .mb{padding:0 10px;line-height:28px;color:var(--m-mute);transition:color .2s}
+body.moderno .mb:hover,body.moderno .mb.open{background:transparent;color:var(--m-ink)}
+body.moderno u.acc{text-decoration:none}
+body.moderno .menu{background:var(--m-panel);border:0;border-radius:12px;padding:6px;min-width:210px;
+  box-shadow:0 0 0 1px var(--m-line),0 18px 50px rgba(0,0,0,.14);animation:m-in .16s ease-out}
+body.moderno .mi{padding:0 14px 0 28px;line-height:28px;border-radius:7px}
+body.moderno .mi .k{color:var(--m-mute)}
+body.moderno .mi.dis{color:var(--m-soft)}
+body.moderno .mi.hot{background:var(--m-ink);color:#fff}
+body.moderno .mi.hot .k{color:#c9c9c9}
+body.moderno .mi.chk::before{left:10px;color:var(--m-acc)}
+body.moderno .mi.hot.chk::before{color:#fff}
+body.moderno .msep{border-top:1px solid var(--m-line);margin:5px 8px}
+body.moderno .mention .mhead{color:var(--m-mute);border-bottom:1px solid var(--m-line);line-height:26px}
+body.moderno .mention .mnb,body.moderno .row .cm{color:var(--m-mute)}
+@keyframes m-in{from{opacity:0;transform:translateY(-4px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+/* barra strumenti */
+body.moderno #toolbar{gap:2px;padding:4px 10px 10px;background:transparent;border:0}
+body.moderno .btn{height:28px;min-width:28px;padding:0 9px;border:0;border-radius:999px;background:transparent;box-shadow:none;color:var(--m-ink);font-weight:500;transition:background .2s,color .2s}
+body.moderno .btn:hover:not(:disabled){background:var(--m-hover)}
+body.moderno .btn:active:not(:disabled){box-shadow:none;padding:0 9px;background:rgba(30,30,30,.13)}
+body.moderno .btn:disabled{color:var(--m-soft)}
+body.moderno .btn.def{border:0;background:var(--m-ink);color:#fff}
+body.moderno .btn.def:hover{background:#000}
+body.moderno .btn:focus-visible{outline:2px solid var(--m-acc);outline-offset:1px}
+body.moderno .tsep{width:1px;margin:7px 5px;background:var(--m-line);box-shadow:none}
+body.moderno .sw{width:12px;height:12px;border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+body.moderno .tlab{margin-left:2px;font-weight:400;font-size:11px;color:var(--m-mute)}
+body.moderno select.w31,body.moderno input.w31{height:28px;padding:0 6px 0 10px;border:0;border-radius:999px;background:#fff;color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-line);font-weight:400;outline:none}
+body.moderno input.w31{border-radius:8px}
+body.moderno select.w31:focus,body.moderno input.w31:focus{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+body.moderno .tchk{gap:6px;padding:0 4px;font-weight:400}
+body.moderno input[type=checkbox],body.moderno input[type=radio]{accent-color:var(--m-ink)}
+/* foglio */
+body.moderno #sheet{background:var(--m-bg);padding:0 18px}
+body.moderno #page{background-color:var(--m-paper);border:0;border-radius:2px 2px 0 0;
+  box-shadow:0 0 0 1px rgba(30,30,30,.05),0 24px 60px rgba(0,0,0,.07);transition:background-color .3s}
+body.moderno #page.margin::before{border-left-width:1px}
+body.moderno #editor{font-family:var(--sans);color:var(--m-ink);letter-spacing:.005em}
+body.moderno #editor::first-line{font-family:var(--display);font-weight:400;font-size:calc(var(--fs) * 1.45);letter-spacing:0;color:var(--m-ink)}
+body.moderno #editor a.nl{color:var(--m-ink);text-decoration-color:var(--m-acc);text-decoration-thickness:1.5px;text-underline-offset:3px}
+body.moderno #editor a.nl:hover{color:var(--m-acc)}
+body.moderno #editor a.nl.broken{color:var(--m-acc);text-decoration-style:dashed}
+body.moderno #editor img.sel{outline:2px solid var(--m-acc)}
+body.moderno #pagefoot{font:500 2.4mm/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--m-soft)}
+body.moderno ::highlight(find){background-color:var(--m-acc);color:#fff}
+body.moderno .imgbar{padding:4px;background:var(--m-panel);border:0;border-radius:999px;box-shadow:0 0 0 1px var(--m-line),0 10px 30px rgba(0,0,0,.12)}
+body.moderno .imgbar .btn{height:24px;padding:0 10px}
+/* barra di stato */
+body.moderno #statusbar{gap:18px;padding:6px 16px 8px;background:transparent;border:0;font-size:11px;color:var(--m-mute)}
+body.moderno .sp{border:0;padding:0;line-height:16px}
+body.moderno #st-msg{color:var(--m-ink)}
+body.moderno #st-theme{padding:0 10px;margin:-2px 0;border-radius:999px;line-height:20px;color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-line);transition:background .2s}
+body.moderno #st-theme:hover{background:var(--m-hover)}
+/* finestre di dialogo */
+body.moderno .dlg-ov{background:rgba(236,236,236,.55);backdrop-filter:blur(3px);animation:m-fade .2s ease-out}
+body.moderno .dlg{padding:0;border:0;border-radius:16px;background:var(--m-panel);box-shadow:0 0 0 1px var(--m-line),0 30px 80px rgba(0,0,0,.18);animation:m-in .2s ease-out}
+body.moderno .dinner{border:0;background:transparent}
+body.moderno .dt{height:44px;align-items:center;padding:0 10px 0 18px;background:transparent;border:0}
+body.moderno .dtt{order:1;padding:0;color:var(--m-ink);text-align:left;font-weight:600;line-height:44px}
+body.moderno .dsys{order:2;width:28px;height:28px;border:0;border-radius:50%;background:transparent;transition:background .2s}
+body.moderno .dsys i{display:none}
+body.moderno .dsys::before{content:"\00d7";font-size:18px;line-height:1}
+body.moderno .dsys:hover{background:var(--m-hover)}
+body.moderno .dbody{padding:2px 18px 14px;font-weight:400}
+body.moderno .dbtns{justify-content:flex-end;gap:8px;padding:2px 18px 16px}
+body.moderno .dbtns .btn{min-width:84px;height:32px;background:var(--m-hover)}
+body.moderno .dbtns .btn.def{background:var(--m-ink)}
+body.moderno .grp{border:1px solid var(--m-line);border-radius:10px;padding:14px 12px 10px}
+body.moderno .grpt{background:var(--m-panel);color:var(--m-mute);font-size:11px}
+body.moderno .listbox{border:0;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1px var(--m-line)}
+body.moderno .row,body.moderno .lhead{line-height:24px;padding:0 8px}
+body.moderno .row.sel{background:var(--m-ink);color:#fff}
+body.moderno .lhead{border:0;background:transparent;color:var(--m-mute);font-weight:500;font-size:11px}
+body.moderno .ico{width:32px;height:32px;border:0;font:400 20px/1 var(--display)}
+body.moderno .ico-q,body.moderno .ico-i{background:var(--m-ink);color:#fff}
+body.moderno .ico-x{background:var(--m-acc);color:#fff;font:600 9px/1 var(--sans)}
+body.moderno .ico-w{background:#FFE14D;color:var(--m-ink);border-radius:50%}
+body.moderno .about b{font:400 22px/1.1 var(--display)}
+@keyframes m-fade{from{opacity:0}to{opacity:1}}
+/* barre di scorrimento sottili */
+body.moderno ::-webkit-scrollbar{width:10px;height:10px}
+body.moderno ::-webkit-scrollbar-track{background:transparent}
+body.moderno ::-webkit-scrollbar-thumb{background:rgba(30,30,30,.22);border:3px solid transparent;border-radius:999px;background-clip:padding-box;box-shadow:none}
+body.moderno ::-webkit-scrollbar-thumb:hover{background-color:rgba(30,30,30,.4)}
+body.moderno ::-webkit-scrollbar-button{display:none}
+body.moderno ::-webkit-scrollbar-corner{background:transparent}
+@media (prefers-reduced-motion:reduce){body.moderno *{animation:none!important;transition:none!important}}
+
 /* ---------- Stampa ---------- */
 @media print{
   @page{margin:0}
@@ -170,6 +290,8 @@ select.w31,input.w31{height:22px;border:1px solid #000;background:#fff;font-weig
   body.print-blank #page{background:#fff!important}
   body.print-blank #page::before{display:none}
   body.print-nofoot #pagefoot{display:none}
+  body.moderno #sheet{padding:0}
+  body.moderno #page{box-shadow:none;border-radius:0}
 }
 </style>
 </head>
@@ -180,6 +302,7 @@ select.w31,input.w31{height:22px;border:1px solid #000;background:#fff;font-weig
     <div id="title">Quaderno</div>
     <div class="wbtn" id="btn-min" title="Riduci a icona"><span class="tri-d"></span></div>
     <div class="wbtn" id="btn-max" title="Ingrandisci"><span class="tri-u"></span></div>
+    <div class="wbtn" id="btn-close" title="Chiudi"></div>
   </div>
   <div id="menubar"></div>
   <div id="toolbar"></div>
@@ -190,6 +313,7 @@ select.w31,input.w31{height:22px;border:1px solid #000;background:#fff;font-weig
     <div class="sp" id="st-count"></div>
     <div class="sp" id="st-folder" style="max-width:260px;cursor:default"></div>
     <div class="sp" id="st-saved"></div>
+    <div class="sp" id="st-theme" title="Clic per cambiare stile: Windows 3.1 / Moderno" style="cursor:pointer"></div>
   </div>
 </div></div>
 
@@ -1633,6 +1757,19 @@ function download(name, text, type){
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 function exportTxt(){ flushEdit(); download(safeName(cur.title) + '.txt', editor.innerText.replace(/\n/g, '\r\n'), 'text/plain'); }
+/* caratteri del tema Moderno incorporati (se non si riesce a leggerli, restano quelli di sistema) */
+async function embedFonts(){
+  const list = [['Hanken Grotesk', 'fonts/hanken-grotesk-latin-wght-normal.woff2', '100 900'], ['Instrument Serif', 'fonts/instrument-serif-latin-400-normal.woff2', '400']];
+  let css = '';
+  for (const [fam, url, w] of list){
+    try {
+      const blob = await (await fetch(url)).blob();
+      const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
+      css += `@font-face{font-family:"${fam}";src:url(${data}) format("woff2");font-weight:${w}}\n`;
+    } catch(e){}
+  }
+  return css;
+}
 /* pagina HTML autonoma con il foglio scelto (quadretti, margine, immagini incorporate) */
 async function printableHtml(autoPrint, opt = {paper:true, foot:true}){
   flushEdit();
@@ -1649,25 +1786,32 @@ async function printableHtml(autoPrint, opt = {paper:true, foot:true}){
     } catch(e){ im.src = src; }
   }
   c.querySelectorAll('a.nl').forEach(a => a.classList.remove('broken'));
-  const ink = 'rgba(70,125,190,.40)', grid = 'rgba(120,120,120,.22)', dot = 'rgba(110,110,110,.55)';
+  const mod = db.settings.theme === 'moderno';
+  const ink = mod ? 'rgba(30,30,30,.13)' : 'rgba(70,125,190,.40)', grid = mod ? 'rgba(30,30,30,.075)' : 'rgba(120,120,120,.22)', dot = mod ? 'rgba(30,30,30,.26)' : 'rgba(110,110,110,.55)';
+  const paperBg = mod ? '#FCFBF8' : '#fffef6', redline = mod ? 'rgba(255,73,73,.85)' : '#e2504c';
+  const mono = 'Consolas,"Lucida Console",Menlo,"DejaVu Sans Mono",monospace', sans = '"Hanken Grotesk","Helvetica Neue",Helvetica,Arial,sans-serif';
+  const T = mod
+    ? {font:sans, color:'#1E1E1E', first:`font-family:"Instrument Serif",Georgia,serif;font-size:${(p.fs * 1.45).toFixed(2)}mm;color:#1E1E1E`, link:'color:#1E1E1E;text-decoration-color:#FF4949', foot:`500 2.4mm/1 ${sans};letter-spacing:.08em;text-transform:uppercase;color:#b8b8b8`}
+    : {font:mono, color:'#1b1b3a', first:'font-weight:bold;color:#000080', link:'color:#0000c8', foot:`2.8mm/1 ${mono};color:#8a8a8a`};
   const bg = {
     grid: `background-image:linear-gradient(to bottom,${grid} 1px,transparent 1px),linear-gradient(to right,${grid} 1px,transparent 1px);background-size:${pitch}mm ${pitch}mm;`,
     dots: `background-image:radial-gradient(circle at 1px 1px,${dot} 0.6px,transparent 1.1px);background-size:${pitch}mm ${pitch}mm;`,
     rule: `background-image:linear-gradient(to bottom,transparent calc(${p.lh}mm - 1px),${ink} calc(${p.lh}mm - 1px));background-size:100% ${p.lh}mm;background-position:0 ${10 - p.lh / 2 + 0.4 * p.fs}mm;`,
     '': ''}[opt.paper ? p.cls : ''];
   const margin = opt.paper && db.settings.margin;
+  const faces = mod ? await embedFonts() : '';
   return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>${esc(cur.title)}</title><style>
-@page{size:A4;margin:0}
+${faces}@page{size:A4;margin:0}
 html,body{margin:0;background:#a8a8a8}
-.page{position:relative;box-sizing:border-box;width:210mm;min-height:297mm;margin:0 auto;padding:10mm 12mm 10mm ${margin ? 23 : 10}mm;background-color:#fffef6;${bg}-webkit-print-color-adjust:exact;print-color-adjust:exact}
-${margin ? '.page::before{content:"";position:absolute;top:0;bottom:0;left:20mm;border-left:1.5px solid #e2504c}' : ''}
-.ed{font-family:Consolas,"Lucida Console",Menlo,"DejaVu Sans Mono",monospace;font-size:${p.fs}mm;line-height:${p.lh}mm;white-space:pre-wrap;overflow-wrap:anywhere;color:#1b1b3a}
-.ed::first-line{font-weight:bold;color:#000080}
+.page{position:relative;box-sizing:border-box;width:210mm;min-height:297mm;margin:0 auto;padding:10mm 12mm 10mm ${margin ? 23 : 10}mm;background-color:${paperBg};${bg}-webkit-print-color-adjust:exact;print-color-adjust:exact}
+${margin ? `.page::before{content:"";position:absolute;top:0;bottom:0;left:20mm;border-left:1.5px solid ${redline}}` : ''}
+.ed{font-family:${T.font};font-size:${p.fs}mm;line-height:${p.lh}mm;white-space:pre-wrap;overflow-wrap:anywhere;color:${T.color}}
+.ed::first-line{${T.first}}
 .ed div{min-height:${p.lh}mm}
-.ed a{color:#0000c8;text-decoration:underline}
+.ed a{${T.link};text-decoration:underline}
 .ed img{display:inline-block;vertical-align:bottom;max-width:100%;height:auto}
-.foot{position:absolute;right:12mm;bottom:5mm;font:2.8mm/1 Consolas,"Lucida Console",Menlo,monospace;color:#8a8a8a}
-@media print{html,body{background:${opt.paper ? '#fffef6' : '#fff'}}.page{margin:0;min-height:100vh}.foot{position:fixed;bottom:6mm}}
+.foot{position:absolute;right:12mm;bottom:5mm;font:${T.foot}}
+@media print{html,body{background:${opt.paper ? paperBg : '#fff'}}.page{margin:0;min-height:100vh}.foot{position:fixed;bottom:6mm}}
 </style></head><body><div class="page"${opt.paper ? '' : ' style="background:#fff"'}><div class="ed">${c.innerHTML}</div>${opt.foot ? `<div class="foot">${esc(footText(cur))}</div>` : ''}</div>${autoPrint ? '<script>addEventListener("load",()=>setTimeout(()=>print(),300))<\/script>' : ''}</body></html>`;
 }
 async function exportHtml(){ const html = await printableHtml(false); download(safeName(cur.title) + '.html', html, 'text/html'); }
@@ -1855,6 +1999,7 @@ function showAbout(){
 }
 
 /* ================= menu Win 3.1 ================= */
+const setTheme = t => { db.settings.theme = t === 'moderno' ? 'moderno' : 'w31'; applyTheme(); saveSettings(); };
 const setPaper = k => { db.settings.paper = k; applyPaper(); saveSettings(); };
 const toggle = k => { db.settings[k] = !db.settings[k]; applyPaper(); saveSettings(); if (k === 'autolink' && db.settings.autolink){ autolink(); saveNow(); markBroken(); } };
 const noCur = () => !cur;
@@ -1931,7 +2076,9 @@ const menus = [
   {label:'Fogl&io', items: () => [
     ...Object.entries(PAPERS).map(([k, p], i) => ({label: '&' + (i + 1) + ' ' + p.label, act:() => setPaper(k), check:() => db.settings.paper === k})),
     {sep:1},
-    {label:'&Margine rosso', act:() => toggle('margin'), check:() => db.settings.margin}
+    {label:'&Margine rosso', act:() => toggle('margin'), check:() => db.settings.margin},
+    {sep:1},
+    {label:'Stile m&oderno', act:() => setTheme(db.settings.theme === 'moderno' ? 'w31' : 'moderno'), check:() => db.settings.theme === 'moderno'}
   ]},
   {label:'&?', items: () => [
     {label:'&Guida rapida', key:'F1', act:showHelp},
@@ -2100,6 +2247,12 @@ function applyPaper(){
   page.style.setProperty('--rule-y', (10 - p.lh / 2 + 0.4 * p.fs) + 'mm');
   if (paperSel){ paperSel.value = k; marginChk.checked = !!db.settings.margin; }
 }
+/* tema: 'w31' (Windows 3.1, predefinito) oppure 'moderno' */
+function applyTheme(){
+  const m = db.settings.theme === 'moderno';
+  document.body.classList.toggle('moderno', m);
+  $('#st-theme').textContent = m ? 'Stile: Moderno' : 'Stile: Windows 3.1';
+}
 function toggleMax(){
   if (isEl) return qapi.win('max');
   if (document.fullscreenElement) document.exitFullscreen();
@@ -2145,6 +2298,8 @@ $('#sysbox').addEventListener('mousedown', e => { e.preventDefault(); if (dd && 
 $('#sysbox').addEventListener('dblclick', () => { if (isEl){ commit(); qapi.win('close'); } });
 $('#btn-min').addEventListener('click', () => isEl ? qapi.win('min') : status('Riduci a icona è disponibile nell\'app desktop.'));
 $('#btn-max').addEventListener('click', toggleMax);
+$('#st-theme').addEventListener('click', () => setTheme(db.settings.theme === 'moderno' ? 'w31' : 'moderno'));
+$('#btn-close').addEventListener('click', () => { commit(); if (isEl) qapi.win('close'); else status('Chiudi la scheda del browser per uscire.'); });
 $('#titlebar').addEventListener('dblclick', e => { if (e.target.id === 'title') toggleMax(); });
 
 const flushNow = () => { if (backend){ clearTimeout(flushTimer); flushTimer = null; flushWrites(); } else persistLocal(); };
@@ -2203,7 +2358,7 @@ async function startBrowser(){
 }
 loadSettings();
 try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch(e){}
-buildMenubar(); buildToolbar(); applyPaper(); updateChrome(); updateFolderPanel();
+buildMenubar(); buildToolbar(); applyTheme(); applyPaper(); updateChrome(); updateFolderPanel();
 $('#st-folder').addEventListener('dblclick', () => backend ? openFolder() : chooseFolder());
 window.__quaderno = {db: () => db, get backend(){ return backend; }, get cur(){ return cur; }, notebooks, moveNote, renameNotebook, deleteNotebook, autolink, followLink, rescan, flushWrites, serializeNote, mdToNote, useFolder, fsaBackend,
   ready: (isEl ? startElectron() : startBrowser()).catch(e => msgBox('Errore', String(e && e.stack || e), {icon:'x'}))};
