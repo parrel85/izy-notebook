@@ -1,7 +1,8 @@
 # Novità
 
 ## 1.4.0
-- **Stile Moderno**: un interruttore (nella barra di stato o in *Foglio → Stile moderno*) passa dallo stile Windows 3.1 a uno stile chiaro e pulito: foglio appena off-white, testo e titoli in Hanken Grotesk, margine opzionale in rosso corallo. La scelta resta salvata. Il carattere è incluso nell'app e funzionano anche senza internet.
+- **Stile Moderno**: un interruttore in alto a destra nella barra del titolo (o *Foglio → Stile moderno*) passa dallo stile Windows 3.1 a uno stile chiaro e pulito: foglio appena off-white, testo e titoli in Hanken Grotesk, margine opzionale in rosso corallo. La scelta resta salvata. Il carattere è incluso nell'app e funziona anche senza internet.
+- **Barra strumenti a icone**: icone disegnate apposta per Quaderno (indietro/avanti, libreria, nuova nota, evidenziatori, sottolineato, gomma, collega, immagine, margine), con il nome del comando al passaggio del mouse. Il margine si accende e si spegne con un pulsante.
 - **Data in alto a destra** sul foglio: è la data dell'ultima modifica e si aggiorna da sola quando modifichi la nota. Nella finestra di stampa puoi scegliere se stamparla.
 - La pagina stampabile scaricata segue lo stile scelto e include il carattere.
 - Cambiando tipo di foglio il foglio non si sposta più di lato (lo spazio della barra di scorrimento resta sempre riservato).

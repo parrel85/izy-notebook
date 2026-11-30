@@ -31,6 +31,16 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .tri-d{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:4px solid #000}
 .tri-u{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:4px solid #000}
 
+/* interruttore dello stile */
+#themesw{display:flex;align-items:center;gap:5px;padding:0 8px;flex:none;color:#fff;font-size:11px;cursor:default;-webkit-app-region:no-drag;outline:none}
+#themesw .track{position:relative;width:26px;height:12px;background:#fff;border:1px solid #000}
+#themesw .knob{position:absolute;top:0;left:0;width:12px;height:10px;background:var(--gray);border-right:1px solid #000;
+  box-shadow:inset 1px 1px #fff,inset -1px -1px var(--dgray)}
+#themesw[aria-checked="true"] .knob{left:12px;border-right:0;border-left:1px solid #000}
+#themesw .tsl{opacity:.6}
+#themesw[aria-checked="false"] .tsl-a,#themesw[aria-checked="true"] .tsl-b{opacity:1}
+#themesw:focus-visible .track{outline:1px dotted #fff;outline-offset:2px}
+
 /* ---------- Menu ---------- */
 #menubar{display:flex;flex:none;height:20px;border-bottom:1px solid #000;background:#fff;padding-left:2px}
 .mb{padding:0 7px;line-height:19px;cursor:default}
@@ -59,11 +69,20 @@ u.acc{text-decoration:underline}
 .btn.def{border-width:2px}
 .btn:focus-visible{outline:1px dotted #000;outline-offset:-5px}
 .tsep{width:1px;align-self:stretch;margin:1px 3px;background:var(--dgray);box-shadow:1px 0 #fff}
-.sw{width:15px;height:13px;border:1px solid #000;display:inline-block;vertical-align:middle}
 .btn .u{text-decoration:underline}
 .tlab{font-weight:bold;margin-left:2px}
 select.w31,input.w31{height:22px;border:1px solid #000;background:#fff;font-weight:normal;padding:0 3px;border-radius:0}
 .tchk{display:flex;align-items:center;gap:3px}
+/* icone della barra strumenti (16x16, disegnate a mano) */
+.ti{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1;stroke-linecap:square;stroke-linejoin:miter;shape-rendering:crispEdges;overflow:visible}
+.ti .f{fill:currentColor;stroke:none}
+.ti .r{stroke:var(--redline)}
+.ti .hl{stroke:none}
+.btn.ib{min-width:28px;padding:0 5px;display:inline-grid;place-items:center}
+.btn.ib:active:not(:disabled){padding:2px 3px 0 7px}
+.btn.ib:disabled .ti{opacity:.45}
+.btn.on{box-shadow:inset 1px 1px var(--dgray),inset 2px 2px var(--dgray);background:#d8d8d8}
+.tico{display:grid;place-items:center;width:20px;height:22px;color:#000}
 
 /* ---------- Foglio di quaderno ---------- */
 #sheet{flex:1;overflow:auto;background:#a8a8a8;position:relative;min-height:0;scrollbar-gutter:stable}
@@ -178,6 +197,14 @@ body.moderno #sysbox{width:22px;height:22px;border:0;border-radius:50%;backgroun
 body.moderno #sysbox i{width:9px;height:9px;border:0;border-radius:50%;background:var(--m-acc);box-shadow:none}
 body.moderno #sysbox:hover,body.moderno #sysbox.open{background:var(--m-hover)}
 body.moderno #title{color:var(--m-ink);text-align:left;font-weight:500;letter-spacing:.01em;line-height:36px;padding:0 8px}
+body.moderno #themesw{gap:8px;padding:0 12px 0 8px;color:var(--m-mute);font-size:11.5px;font-weight:500;transition:color .2s}
+body.moderno #themesw .tsl{opacity:1;transition:color .25s}
+body.moderno #themesw[aria-checked="false"] .tsl-a,body.moderno #themesw[aria-checked="true"] .tsl-b{color:var(--m-ink)}
+body.moderno #themesw .track{width:30px;height:18px;border:0;border-radius:999px;background:var(--m-ink);transition:background .25s}
+body.moderno #themesw .knob{top:2px;left:2px;width:14px;height:14px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .25s cubic-bezier(.3,.7,.3,1)}
+body.moderno #themesw[aria-checked="true"] .knob{left:14px;border:0}
+body.moderno #themesw:hover .track{background:#000}
+body.moderno #themesw:focus-visible .track{outline:2px solid var(--m-acc);outline-offset:2px}
 body.moderno .wbtn{width:30px;height:26px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--m-ink);font:400 14px/1 var(--sans);transition:background .2s,color .2s}
 body.moderno .wbtn span{display:none}
 body.moderno #btn-min::before{content:"\2013"}
@@ -215,7 +242,13 @@ body.moderno .btn.def{border:0;background:var(--m-ink);color:#fff}
 body.moderno .btn.def:hover{background:#000}
 body.moderno .btn:focus-visible{outline:2px solid var(--m-acc);outline-offset:1px}
 body.moderno .tsep{width:1px;margin:7px 5px;background:var(--m-line);box-shadow:none}
-body.moderno .sw{width:12px;height:12px;border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+body.moderno .ti{stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;shape-rendering:geometricPrecision}
+body.moderno .ti .hl{opacity:.9}
+body.moderno .btn.ib{min-width:32px;padding:0 8px}
+body.moderno .btn.ib:active:not(:disabled){padding:0 8px}
+body.moderno .btn.on{box-shadow:none;background:var(--m-ink);color:#fff}
+body.moderno .btn.on .ti .r{stroke:#ff8a8a}
+body.moderno .tico{color:var(--m-mute);width:22px}
 body.moderno .tlab{margin-left:2px;font-weight:400;font-size:11px;color:var(--m-mute)}
 body.moderno select.w31,body.moderno input.w31{height:28px;padding:0 6px 0 10px;border:0;border-radius:999px;background:#fff;color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-line);font-weight:400;outline:none}
 body.moderno input.w31{border-radius:8px}
@@ -241,8 +274,6 @@ body.moderno .imgbar .btn{height:24px;padding:0 10px}
 body.moderno #statusbar{gap:18px;padding:6px 16px 8px;background:transparent;border:0;font-size:11px;color:var(--m-mute)}
 body.moderno .sp{border:0;padding:0;line-height:16px}
 body.moderno #st-msg{color:var(--m-ink)}
-body.moderno #st-theme{padding:0 10px;margin:-2px 0;border-radius:999px;line-height:20px;color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-line);transition:background .2s}
-body.moderno #st-theme:hover{background:var(--m-hover)}
 /* finestre di dialogo */
 body.moderno .dlg-ov{background:rgba(236,236,236,.55);backdrop-filter:blur(3px);animation:m-fade .2s ease-out}
 body.moderno .dlg{padding:0;border:0;border-radius:16px;background:var(--m-panel);box-shadow:0 0 0 1px var(--m-line),0 30px 80px rgba(0,0,0,.18);animation:m-in .2s ease-out}
@@ -301,6 +332,9 @@ body.moderno ::-webkit-scrollbar-corner{background:transparent}
   <div id="titlebar">
     <div id="sysbox" title="Menu di sistema"><i></i></div>
     <div id="title">Quaderno</div>
+    <div id="themesw" role="switch" aria-checked="false" tabindex="0" title="Stile: Windows 3.1 / Moderno">
+      <span class="tsl tsl-a">Win 3.1</span><span class="track"><span class="knob"></span></span><span class="tsl tsl-b">Moderno</span>
+    </div>
     <div class="wbtn" id="btn-min" title="Riduci a icona"><span class="tri-d"></span></div>
     <div class="wbtn" id="btn-max" title="Ingrandisci"><span class="tri-u"></span></div>
     <div class="wbtn" id="btn-close" title="Chiudi"></div>
@@ -314,7 +348,6 @@ body.moderno ::-webkit-scrollbar-corner{background:transparent}
     <div class="sp" id="st-count"></div>
     <div class="sp" id="st-folder" style="max-width:260px;cursor:default"></div>
     <div class="sp" id="st-saved"></div>
-    <div class="sp" id="st-theme" title="Clic per cambiare stile: Windows 3.1 / Moderno" style="cursor:pointer"></div>
   </div>
 </div></div>
 
@@ -2179,19 +2212,42 @@ document.addEventListener('mousedown', e => {
 addEventListener('blur', closeMenu);
 addEventListener('resize', closeMenu);
 
+/* ================= icone (16x16, disegnate per Quaderno) ================= */
+const ICONS = {
+  back:    '<path d="M13.5 8H3"/><path d="M7.5 3.5L3 8l4.5 4.5"/>',
+  fwd:     '<path d="M2.5 8H13"/><path d="M8.5 3.5L13 8l-4.5 4.5"/>',
+  library: '<path d="M1.5 2.5h3v11h-3z"/><path d="M5.5 4.5h3v9h-3z"/><path d="M9.6 4.2l2.9-.8 2.6 9.6-2.9.8z"/><path d="M1.5 5.5h3M5.5 7h3"/>',
+  newnote: '<path d="M2.5 1.5h6.5l3.5 3.5v9.5h-10z"/><path d="M9 1.5V5h3.5"/><path d="M13 9.5v6M10 12.5h6" class="r"/>',
+  marker:  '<rect class="hl" x="1" y="13" width="14" height="2.5"/><path d="M10 1.5l4 4-6.5 6.5H4.5V9z"/><path d="M8 3.5l4 4"/>',
+  underline:'<path d="M4.5 1.5v6a3.5 3.5 0 0 0 7 0v-6"/><path d="M2.5 14.5h11"/>',
+  eraser:  '<path d="M9.5 2l5 5-7 7h-4L1.5 12z"/><path d="M5.5 6l5 5"/><path d="M8 14h6.5"/>',
+  link:    '<path d="M6.5 9.5l3-3"/><path d="M7.3 4.7l1.4-1.4a2.6 2.6 0 0 1 3.7 3.7L11 8.4"/><path d="M8.7 11.3l-1.4 1.4a2.6 2.6 0 0 1-3.7-3.7L5 7.6"/>',
+  image:   '<path d="M1.5 2.5h13v11h-13z"/><path d="M1.5 11.5l4-4 3 3 2-2 4 4"/><circle cx="10.5" cy="5.5" r="1.3"/>',
+  notebook:'<path d="M4.5 1.5h9v13h-9z"/><path d="M2 3.5h4M2 6.5h4M2 9.5h4M2 12.5h4"/><path d="M7.5 5h4"/>',
+  paper:   '<path d="M2.5 1.5h11v13h-11z"/><path d="M2.5 5.5h11M2.5 9.5h11M6.5 1.5v13M10.5 1.5v13"/>',
+  margin:  '<path d="M2.5 1.5h11v13h-11z"/><path d="M5.5 1.5v13" class="r"/><path d="M7.5 5h4M7.5 8h4M7.5 11h3"/>'
+};
+function icon(name, color){
+  const t = document.createElement('template');
+  t.innerHTML = `<svg class="ti" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
+  const svg = t.content.firstChild;
+  if (color) svg.querySelectorAll('.hl').forEach(r => r.style.fill = color);
+  return svg;
+}
+
 /* ================= barra strumenti ================= */
-let tbBack, tbFwd, paperSel, marginChk, nbSel;
+let tbBack, tbFwd, paperSel, marginBtn, nbSel;
 function tbtn(label, title, fn){
-  const b = h('button', {class:'btn', type:'button', title}, label);
+  const b = h('button', {class:'btn' + (label instanceof SVGElement ? ' ib' : ''), type:'button', title, 'aria-label':title}, label);
   b.addEventListener('mousedown', e => e.preventDefault());
   b.addEventListener('click', fn);
   return b;
 }
 function buildToolbar(){
   const t = $('#toolbar');
-  tbBack = tbtn('◄', 'Nota precedente (Alt+←)', goBack);
-  tbFwd = tbtn('►', 'Nota successiva (Alt+→)', goFwd);
-  const sw = i => { const b = tbtn(h('span', {class:'sw', style:`background:${HL[i].color}`}), `Evidenziatore ${HL[i].name} (${MOD}${i})`, () => highlight(i)); return b; };
+  tbBack = tbtn(icon('back'), 'Nota precedente (Alt+←)', goBack);
+  tbFwd = tbtn(icon('fwd'), 'Nota successiva (Alt+→)', goFwd);
+  const sw = i => tbtn(icon('marker', HL[i].color.replace(/[\d.]+\)$/, '1)')), `Evidenziatore ${HL[i].name} (${MOD}${i})`, () => highlight(i));
   paperSel = h('select', {class:'w31', title:'Tipo di foglio'}, Object.entries(PAPERS).map(([k, p]) => h('option', {value:k}, p.label)));
   paperSel.addEventListener('change', () => setPaper(paperSel.value));
   nbSel = h('select', {class:'w31', title:'Quaderno della nota: cambiandolo la sposti in un altro quaderno', style:'max-width:150px'});
@@ -2201,15 +2257,15 @@ function buildToolbar(){
     else await moveNote(cur, v);
     editor.focus({preventScroll:true});
   });
-  marginChk = h('input', {type:'checkbox'});
-  marginChk.addEventListener('change', () => toggle('margin'));
+  marginBtn = tbtn(icon('margin'), 'Margine rosso', () => toggle('margin'));
+  const lab = (name, title) => h('span', {class:'tico', title}, icon(name));
   t.append(tbBack, tbFwd, h('span', {class:'tsep'}),
-    tbtn('Libreria', `Tutte le note (${MOD}O)`, showLibrary), tbtn('Nuova', `Nuova nota (${MOD}N)`, newNote), h('span', {class:'tsep'}),
-    sw(1), sw(2), sw(3), tbtn(h('span', {class:'u'}, 'S'), `Sottolinea (${MOD}U)`, underline),
-    tbtn('×', `Togli formattazione (${MOD}0)`, clearFormat), h('span', {class:'tsep'}),
-    tbtn('Collega', `Collega la selezione a una nota (${MOD}L)`, createLink), tbtn('Immagine', 'Inserisci un\'immagine (oppure incollala o trascinala)', pickImage), h('span', {class:'tsep'}),
-    h('span', {class:'tlab'}, 'Quaderno:'), nbSel, h('span', {class:'tsep'}),
-    h('span', {class:'tlab'}, 'Foglio:'), paperSel, h('label', {class:'tchk'}, marginChk, 'Margine'));
+    tbtn(icon('library'), `Libreria: tutte le note (${MOD}O)`, showLibrary), tbtn(icon('newnote'), `Nuova nota (${MOD}N)`, newNote), h('span', {class:'tsep'}),
+    sw(1), sw(2), sw(3), tbtn(icon('underline'), `Sottolinea (${MOD}U)`, underline),
+    tbtn(icon('eraser'), `Togli formattazione (${MOD}0)`, clearFormat), h('span', {class:'tsep'}),
+    tbtn(icon('link'), `Collega la selezione a una nota (${MOD}L)`, createLink), tbtn(icon('image'), 'Inserisci un\'immagine (oppure incollala o trascinala)', pickImage), h('span', {class:'tsep'}),
+    lab('notebook', 'Quaderno della nota'), nbSel, h('span', {class:'tsep'}),
+    lab('paper', 'Tipo di foglio'), paperSel, marginBtn);
 }
 
 /* ================= stato e aspetto ================= */
@@ -2252,13 +2308,13 @@ function applyPaper(){
   page.style.setProperty('--fs', p.fs + 'mm');
   // la riga cade appena sotto la linea di base del testo
   page.style.setProperty('--rule-y', (10 - p.lh / 2 + 0.4 * p.fs) + 'mm');
-  if (paperSel){ paperSel.value = k; marginChk.checked = !!db.settings.margin; }
+  if (paperSel){ paperSel.value = k; marginBtn.classList.toggle('on', !!db.settings.margin); marginBtn.setAttribute('aria-pressed', String(!!db.settings.margin)); }
 }
 /* tema: 'w31' (Windows 3.1, predefinito) oppure 'moderno' */
 function applyTheme(){
   const m = db.settings.theme === 'moderno';
   document.body.classList.toggle('moderno', m);
-  $('#st-theme').textContent = m ? 'Stile: Moderno' : 'Stile: Windows 3.1';
+  $('#themesw').setAttribute('aria-checked', String(m));
 }
 function toggleMax(){
   if (isEl) return qapi.win('max');
@@ -2305,7 +2361,10 @@ $('#sysbox').addEventListener('mousedown', e => { e.preventDefault(); if (dd && 
 $('#sysbox').addEventListener('dblclick', () => { if (isEl){ commit(); qapi.win('close'); } });
 $('#btn-min').addEventListener('click', () => isEl ? qapi.win('min') : status('Riduci a icona è disponibile nell\'app desktop.'));
 $('#btn-max').addEventListener('click', toggleMax);
-$('#st-theme').addEventListener('click', () => setTheme(db.settings.theme === 'moderno' ? 'w31' : 'moderno'));
+const flipTheme = () => setTheme(db.settings.theme === 'moderno' ? 'w31' : 'moderno');
+$('#themesw').addEventListener('mousedown', e => e.preventDefault());
+$('#themesw').addEventListener('click', flipTheme);
+$('#themesw').addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter'){ e.preventDefault(); flipTheme(); } });
 $('#btn-close').addEventListener('click', () => { commit(); if (isEl) qapi.win('close'); else status('Chiudi la scheda del browser per uscire.'); });
 $('#titlebar').addEventListener('dblclick', e => { if (e.target.id === 'title') toggleMax(); });
 
