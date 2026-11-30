@@ -7,8 +7,8 @@
 **Un blocco note con la carta del quaderno di scuola, i menu di Windows 3.1 e i collegamenti tra note di Tomboy.**
 Le note sono semplici file Markdown in una cartella tua.
 
-[![Scarica](https://img.shields.io/github/v/release/parrel85/quaderno?label=scarica&color=000080)](https://github.com/parrel85/quaderno/releases/latest)
-[![Prova nel browser](https://img.shields.io/badge/prova-nel%20browser-008080)](https://parrel85.github.io/quaderno/)
+[![Scarica](https://img.shields.io/github/v/release/parrel85/izy-notebook?label=scarica&color=000080)](https://github.com/parrel85/izy-notebook/releases/latest)
+[![Prova nel browser](https://img.shields.io/badge/prova-nel%20browser-008080)](https://parrel85.github.io/izy-notebook/)
 [![Licenza MIT](https://img.shields.io/badge/licenza-MIT-c0c0c0)](LICENSE)
 
 ![Quaderno](docs/img/principale.png)
@@ -19,6 +19,7 @@ Le note sono semplici file Markdown in una cartella tua.
 
 - **Carta da quaderno**: quadretti 5 mm, quadretti 1 cm, puntini 5 mm, righe 1 cm, con o senza margine rosso. Il testo è allineato alla griglia.
 - **Un solo font**, Consolas, e **tre evidenziatori** (giallo, verde, rosa) più il sottolineato.
+- **Due stili**, da cambiare con un clic: **Windows 3.1** (cornici grigie e Consolas) oppure **Moderno** (foglio off-white, Hanken Grotesk, margine corallo).
 - **Collegamenti tra note come in Tomboy**:
   - selezioni una parola e premi `Ctrl+L`: se la nota esiste si riapre, altrimenti nasce;
   - scrivi il titolo di una nota esistente e diventa un link da solo;
@@ -28,7 +29,7 @@ Le note sono semplici file Markdown in una cartella tua.
 - **Immagini**: le incolli, le trascini sul foglio o le inserisci da menu. Si ridimensionano al 25/50/100%.
 - **I tuoi file, in chiaro**: una nota è un file `.md`, un quaderno è una cartella. Si aprono anche con Obsidian, VS Code o il Blocco note.
 - Ricarica automatica se un file cambia da fuori (OneDrive, un altro PC), con avviso in caso di conflitto. Le note eliminate vanno in un cestino.
-- In fondo al foglio, il **quaderno e il numero progressivo** della nota. Si stampa **con il foglio o su pagina bianca**.
+- In alto a destra la **data dell'ultima modifica**, che si aggiorna da sola. In fondo al foglio, il **quaderno e il numero progressivo** della nota. Si stampa **con il foglio o su pagina bianca**.
 - Import delle vecchie note **Tomboy / Gnote** (`.note`).
 
 <table>
@@ -43,6 +44,8 @@ Le note sono semplici file Markdown in una cartella tua.
 </table>
 
 ![I quattro fogli](docs/img/fogli.png)
+
+![Lo stile Moderno](docs/img/moderno.png)
 
 ## Scaricare e installare
 
@@ -138,7 +141,7 @@ npm run dist:all     # entrambi
 
 Su Mac ci sono anche gli script da avviare con doppio clic nella cartella `strumenti-mac/`. La guida completa, con i problemi più comuni, è in **[docs/COMPILARE.md](docs/COMPILARE.md)**. Per la pubblicazione su GitHub: **[docs/PUBBLICARE.md](docs/PUBBLICARE.md)**.
 
-Il font Consolas è di Microsoft e non è incluso. Su Mac, se manca (c'è solo con Office), si usa Menlo.
+Il font Consolas è di Microsoft e non è incluso. Su Mac, se manca (c'è solo con Office), si usa Menlo. Il carattere dello stile Moderno (Hanken Grotesk) è incluso in `app/fonts/`, con licenza SIL Open Font License.
 
 ## Licenza
 
