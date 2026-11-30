@@ -160,12 +160,11 @@ select.w31,input.w31{height:22px;border:1px solid #000;background:#fff;font-weig
 
 /* ---------- Tema "Moderno" (attivo con body.moderno) ---------- */
 @font-face{font-family:"Hanken Grotesk";src:url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2-variations");font-weight:100 900;font-style:normal;font-display:swap}
-@font-face{font-family:"Instrument Serif";src:url("fonts/instrument-serif-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
 #btn-close{display:none}
 body.moderno{
   --m-bg:#ECECEC; --m-ink:#1E1E1E; --m-mute:#8C8C8C; --m-soft:#B8B8B8; --m-line:rgba(30,30,30,.12); --m-hover:rgba(30,30,30,.07);
   --m-acc:#FF4949; --m-paper:#FCFBF8; --m-panel:#F7F7F5;
-  --sans:"Hanken Grotesk","Helvetica Neue",Helvetica,Arial,sans-serif; --display:"Instrument Serif",Georgia,"Times New Roman",serif;
+  --sans:"Hanken Grotesk","Helvetica Neue",Helvetica,Arial,sans-serif;
   --ui:var(--sans); --navy:var(--m-ink);
   --grid:rgba(30,30,30,.075); --dot:rgba(30,30,30,.26); --ink:rgba(30,30,30,.13); --redline:rgba(255,73,73,.85);
   background:var(--m-bg);font:400 12.5px/1.35 var(--sans);color:var(--m-ink);-webkit-font-smoothing:antialiased
@@ -228,7 +227,7 @@ body.moderno #page{background-color:var(--m-paper);border:0;border-radius:2px 2p
   box-shadow:0 0 0 1px rgba(30,30,30,.05),0 24px 60px rgba(0,0,0,.07);transition:background-color .3s}
 body.moderno #page.margin::before{border-left-width:1px}
 body.moderno #editor{font-family:var(--sans);color:var(--m-ink);letter-spacing:.005em}
-body.moderno #editor::first-line{font-family:var(--display);font-weight:400;font-size:calc(var(--fs) * 1.45);letter-spacing:0;color:var(--m-ink)}
+body.moderno #editor::first-line{font-weight:650;font-size:calc(var(--fs) * 1.3);letter-spacing:-.01em;color:var(--m-ink)}
 body.moderno #editor a.nl{color:var(--m-ink);text-decoration-color:var(--m-acc);text-decoration-thickness:1.5px;text-underline-offset:3px}
 body.moderno #editor a.nl:hover{color:var(--m-acc)}
 body.moderno #editor a.nl.broken{color:var(--m-acc);text-decoration-style:dashed}
@@ -263,11 +262,11 @@ body.moderno .listbox{border:0;border-radius:10px;background:#fff;box-shadow:ins
 body.moderno .row,body.moderno .lhead{line-height:24px;padding:0 8px}
 body.moderno .row.sel{background:var(--m-ink);color:#fff}
 body.moderno .lhead{border:0;background:transparent;color:var(--m-mute);font-weight:500;font-size:11px}
-body.moderno .ico{width:32px;height:32px;border:0;font:400 20px/1 var(--display)}
+body.moderno .ico{width:32px;height:32px;border:0;font:600 18px/1 var(--sans)}
 body.moderno .ico-q,body.moderno .ico-i{background:var(--m-ink);color:#fff}
 body.moderno .ico-x{background:var(--m-acc);color:#fff;font:600 9px/1 var(--sans)}
 body.moderno .ico-w{background:#FFE14D;color:var(--m-ink);border-radius:50%}
-body.moderno .about b{font:400 22px/1.1 var(--display)}
+body.moderno .about b{font:650 20px/1.1 var(--sans);letter-spacing:-.01em}
 @keyframes m-fade{from{opacity:0}to{opacity:1}}
 /* barre di scorrimento sottili */
 body.moderno ::-webkit-scrollbar{width:10px;height:10px}
@@ -1759,7 +1758,7 @@ function download(name, text, type){
 function exportTxt(){ flushEdit(); download(safeName(cur.title) + '.txt', editor.innerText.replace(/\n/g, '\r\n'), 'text/plain'); }
 /* caratteri del tema Moderno incorporati (se non si riesce a leggerli, restano quelli di sistema) */
 async function embedFonts(){
-  const list = [['Hanken Grotesk', 'fonts/hanken-grotesk-latin-wght-normal.woff2', '100 900'], ['Instrument Serif', 'fonts/instrument-serif-latin-400-normal.woff2', '400']];
+  const list = [['Hanken Grotesk', 'fonts/hanken-grotesk-latin-wght-normal.woff2', '100 900']];
   let css = '';
   for (const [fam, url, w] of list){
     try {
@@ -1791,7 +1790,7 @@ async function printableHtml(autoPrint, opt = {paper:true, foot:true}){
   const paperBg = mod ? '#FCFBF8' : '#fffef6', redline = mod ? 'rgba(255,73,73,.85)' : '#e2504c';
   const mono = 'Consolas,"Lucida Console",Menlo,"DejaVu Sans Mono",monospace', sans = '"Hanken Grotesk","Helvetica Neue",Helvetica,Arial,sans-serif';
   const T = mod
-    ? {font:sans, color:'#1E1E1E', first:`font-family:"Instrument Serif",Georgia,serif;font-size:${(p.fs * 1.45).toFixed(2)}mm;color:#1E1E1E`, link:'color:#1E1E1E;text-decoration-color:#FF4949', foot:`500 2.4mm/1 ${sans};letter-spacing:.08em;text-transform:uppercase;color:#b8b8b8`}
+    ? {font:sans, color:'#1E1E1E', first:`font-weight:650;font-size:${(p.fs * 1.3).toFixed(2)}mm;letter-spacing:-.01em;color:#1E1E1E`, link:'color:#1E1E1E;text-decoration-color:#FF4949', foot:`500 2.4mm/1 ${sans};letter-spacing:.08em;text-transform:uppercase;color:#b8b8b8`}
     : {font:mono, color:'#1b1b3a', first:'font-weight:bold;color:#000080', link:'color:#0000c8', foot:`2.8mm/1 ${mono};color:#8a8a8a`};
   const bg = {
     grid: `background-image:linear-gradient(to bottom,${grid} 1px,transparent 1px),linear-gradient(to right,${grid} 1px,transparent 1px);background-size:${pitch}mm ${pitch}mm;`,

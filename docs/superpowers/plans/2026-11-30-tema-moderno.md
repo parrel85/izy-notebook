@@ -13,7 +13,7 @@
 ## Global Constraints
 - Tema predefinito `'w31'`; impostazione `db.settings.theme` ∈ {`'w31'`, `'moderno'`}.
 - Colori Moderno: fondo `#ECECEC`, testo `#1E1E1E`, accento `#FF4949`, foglio `#FCFBF8`.
-- Caratteri Moderno: Hanken Grotesk (testo e interfaccia), Instrument Serif (titolo nota), licenza OFL, inclusi in `app/fonts/`.
+- Caratteri Moderno: Hanken Grotesk (testo, titoli e interfaccia), licenza OFL, inclusi in `app/fonts/`.
 - L'interlinea del testo resta quella del foglio (`--lh`).
 - Versione `1.4.0`.
 

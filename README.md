@@ -19,7 +19,7 @@ Le note sono semplici file Markdown in una cartella tua.
 
 - **Carta da quaderno**: quadretti 5 mm, quadretti 1 cm, puntini 5 mm, righe 1 cm, con o senza margine rosso. Il testo è allineato alla griglia.
 - **Un solo font**, Consolas, e **tre evidenziatori** (giallo, verde, rosa) più il sottolineato.
-- **Due stili**, da cambiare con un clic: **Windows 3.1** (cornici grigie e Consolas) oppure **Moderno** (foglio off-white, Hanken Grotesk e Instrument Serif, margine corallo).
+- **Due stili**, da cambiare con un clic: **Windows 3.1** (cornici grigie e Consolas) oppure **Moderno** (foglio off-white, Hanken Grotesk, margine corallo).
 - **Collegamenti tra note come in Tomboy**:
   - selezioni una parola e premi `Ctrl+L`: se la nota esiste si riapre, altrimenti nasce;
   - scrivi il titolo di una nota esistente e diventa un link da solo;
@@ -141,7 +141,7 @@ npm run dist:all     # entrambi
 
 Su Mac ci sono anche gli script da avviare con doppio clic nella cartella `strumenti-mac/`. La guida completa, con i problemi più comuni, è in **[docs/COMPILARE.md](docs/COMPILARE.md)**. Per la pubblicazione su GitHub: **[docs/PUBBLICARE.md](docs/PUBBLICARE.md)**.
 
-Il font Consolas è di Microsoft e non è incluso. Su Mac, se manca (c'è solo con Office), si usa Menlo. I caratteri dello stile Moderno (Hanken Grotesk e Instrument Serif) sono inclusi in `app/fonts/`, con licenza SIL Open Font License.
+Il font Consolas è di Microsoft e non è incluso. Su Mac, se manca (c'è solo con Office), si usa Menlo. Il carattere dello stile Moderno (Hanken Grotesk) è incluso in `app/fonts/`, con licenza SIL Open Font License.
 
 ## Licenza
 

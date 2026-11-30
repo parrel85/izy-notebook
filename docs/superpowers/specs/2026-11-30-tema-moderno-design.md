@@ -15,8 +15,8 @@ corretto un problema di stampa (pagina vuota in più).
     etichette piccole grigie, menu e finestre di dialogo piatti, barre di
     scorrimento sottili, transizioni morbide;
   - foglio leggerissimamente off-white (`#FCFBF8`);
-  - testo della nota in un grottesco (Hanken Grotesk), titolo della nota in un
-    carattere da titolo con grazie (Instrument Serif);
+  - testo della nota in un grottesco (Hanken Grotesk), titolo della nota nello
+    stesso grottesco, in grassetto e più grande (scelta di Gabriele: niente serif);
   - quadretti/puntini/righe restano, con linee più tenui; margine opzionale
     come oggi, colore corallo.
 - Stampa: niente pagina vuota in più quando l'area stampabile è più bassa
