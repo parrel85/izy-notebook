@@ -9,7 +9,8 @@ const USERS = [{ email: 'g@example.test', password: 'segreta' }];
 const T0 = Date.parse('2026-12-01T10:00:00.000Z');
 const TODAY = '2026-12-09';
 
-// Archivio locale in memoria. Il "Markdown" è: "title: …\nnb: …\n\n<testo>".
+// Archivio locale in memoria. Il "Markdown" è "title: …\n\n<testo>": come serializeNote
+// contiene il titolo ma NON il quaderno (che sta in nb/path).
 function makeLocal(list, opts) {
   opts = opts || {};
   const notes = new Map();
@@ -18,7 +19,8 @@ function makeLocal(list, opts) {
   const merges = [];
   const nbs = new Set(opts.notebooks || []);
   const ctl = { busy: false, merge: opts.merge === undefined ? true : opts.merge };
-  const ser = n => 'title: ' + n.title + '\nnb: ' + n.nb + '\n\n' + n.text;
+  const ser = n => 'title: ' + n.title + '\n\n' + n.text;
+  const view = n => Object.assign({}, n, { body: ser(n), images: imgs(n.text) });
   const imgs = t => [...t.matchAll(/data-src="([^"]+)"/g)].map(m => m[1]);
   const pathFor = (nb, title) => (nb ? nb + '/' : '') + title + '.md';
   function add(n) {
@@ -31,7 +33,8 @@ function makeLocal(list, opts) {
   (list || []).forEach(add);
   for (const [p, c] of Object.entries(opts.files || {})) files.set(p, Buffer.from(c));
   return {
-    notes: () => [...notes.values()].map(n => Object.assign({}, n, { body: ser(n), images: imgs(n.text) })),
+    notes: () => [...notes.values()].map(view),
+    note: id => (notes.has(id) ? view(notes.get(id)) : undefined),
     async apply(row, o) {
       o = o || {};
       const id = o.id || row.id;
@@ -411,4 +414,101 @@ test('local.busy() → giro saltato', () => withServer(async srv => {
   const r = await A.sync.run();
   assert.equal(r.skipped, 'busy');
   assert.equal(rows(srv).length, 0);
+}));
+
+// --- Regressioni dalla revisione ---
+
+test('modifica locale durante la lettura remota: il testo locale resta, il remoto diventa copia di conflitto', () => withServer(async srv => {
+  const A = await device(srv, TWO());
+  await A.sync.run();
+  const B = await device(srv, []);
+  await B.sync.run();
+  A.local.edit('a1', 'versione A');
+  await A.sync.run();
+  const sel = B.supa.select;
+  B.supa.select = async (t, since) => {
+    const out = await sel(t, since);
+    if (t === 'notes') B.local.edit('a1', 'scritta durante la lettura');
+    return out;
+  };
+  const r = await B.sync.run();
+  assert.equal(B.local.get('a1').text, 'scritta durante la lettura');
+  assert.equal(B.local.byTitle('Limiti (conflitto 2026-12-09)').text, 'versione A');
+  assert.deepEqual(r.conflicts, ['Limiti (conflitto 2026-12-09)']);
+  assert.match(row(srv, 'a1').body, /scritta durante la lettura/);
+}));
+
+test('modifica locale durante la lettura con busy(): il giro si ferma senza toccare la nota', () => withServer(async srv => {
+  const A = await device(srv, TWO());
+  await A.sync.run();
+  const B = await device(srv, []);
+  await B.sync.run();
+  A.local.edit('a1', 'versione A');
+  await A.sync.run();
+  const sel = B.supa.select;
+  B.supa.select = async (t, since) => {
+    const out = await sel(t, since);
+    if (t === 'notes') B.local.ctl.busy = true;
+    return out;
+  };
+  const before = B.state.lastPull;
+  const r = await B.sync.run();
+  assert.equal(r.skipped, 'busy');
+  assert.equal(B.local.get('a1').text, 'testo limiti');
+  assert.equal(B.state.lastPull, before, 'lastPull non avanza');
+  B.supa.select = sel;
+  B.local.ctl.busy = false;
+  await B.sync.run();
+  assert.equal(B.local.get('a1').text, 'versione A');
+}));
+
+test('primo dispositivo con cloud vuoto: il secondo giro non è una prima unione', () => withServer(async srv => {
+  const A = await device(srv, TWO().concat(SEEDS));
+  await A.sync.run();
+  assert.ok(A.state.lastPull, 'lastPull impostato dalle proprie scritture');
+  const r = await A.sync.run();
+  assert.equal(A.local.merges.length, 0);
+  assert.equal(A.local.trashed.length, 0);
+  assert.equal(r.pulled, 0);
+  assert.equal(r.pushed, 0);
+  assert.equal(A.local.notes().length, 4);
+}));
+
+test('spostamento in altro quaderno con testo identico arriva sull\'altro dispositivo', () => withServer(async srv => {
+  const A = await device(srv, TWO());
+  await A.sync.run();
+  const B = await device(srv, []);
+  await B.sync.run();
+  const body = A.local.note('a1').body;
+  A.local.rename('a1', 'Limiti', 'Archivio');
+  assert.equal(A.local.note('a1').body, body, 'il Markdown non cambia');
+  assert.equal(A.sync.pending(), 1);
+  await A.sync.run();
+  assert.equal(row(srv, 'a1').nb, 'Archivio');
+  await B.sync.run();
+  assert.equal(B.local.get('a1').nb, 'Archivio');
+  assert.equal(B.local.get('a1').path, 'Archivio/Limiti.md');
+}));
+
+test('lapide in conflitto: se apply fallisce la lapide resta in attesa', () => withServer(async srv => {
+  const A = await device(srv, TWO());
+  await A.sync.run();
+  const B = await device(srv, []);
+  await B.sync.run();
+  A.sync.markDeleted('a1');
+  A.local.remove('a1');
+  B.local.edit('a1', 'modifica di B');
+  await B.sync.run();
+  // A legge prima della modifica di B (finestra vuota), poi il push della lapide va in conflitto
+  const sel = A.supa.select;
+  A.supa.select = async () => [];
+  const apply = A.local.apply;
+  A.local.apply = async () => { throw new Error('disco pieno'); };
+  await assert.rejects(A.sync.run(), /disco pieno/);
+  assert.ok(A.state.delPending.a1, 'pending conservato');
+  A.local.apply = apply;
+  A.supa.select = sel;
+  await A.sync.run();
+  assert.equal(A.local.get('a1').text, 'modifica di B');
+  assert.equal(A.state.delPending.a1, undefined);
 }));

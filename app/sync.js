@@ -16,6 +16,12 @@ function hashText(s) {
   return (h >>> 0).toString(36);
 }
 
+// Impronta concordata: percorso, quaderno e testo (il Markdown non contiene il quaderno).
+// Vale sia per le note locali sia per le righe remote.
+function hashNote(n) {
+  return hashText((n.path || '') + '\n' + (n.nb || '') + '\n' + (n.body == null ? '' : n.body));
+}
+
 function toIso(v) {
   const d = new Date(v == null || v === '' ? Date.now() : v);
   return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
@@ -43,8 +49,16 @@ function createSync(opts) {
   const persist = () => save(state);
   const needsPush = n => {
     const st = state.notes[n.id];
-    return !st || hashText(n.body) !== st.hash;
+    return !st || hashNote(n) !== st.hash;
   };
+  // Lettura fresca di una nota (mai una copia presa prima di un await).
+  const freshNote = id => {
+    if (state.delPending[id]) return undefined;
+    return (typeof local.note === 'function' ? local.note(id) : local.notes().find(x => x.id === id)) || undefined;
+  };
+  const BUSY = { busyStop: true };
+  // Prima di toccare l'archivio: se l'utente sta scrivendo, il giro si ferma.
+  const guard = () => { if (local.busy()) throw BUSY; };
   const toPush = () => local.notes().filter(n => !state.delPending[n.id] && needsPush(n));
 
   function uniqueTitle(title, exceptId) {
@@ -64,6 +78,7 @@ function createSync(opts) {
 
   // Applica una riga remota con titolo de-duplicato.
   async function applyRow(r) {
+    guard();
     const title = uniqueTitle(r.title, r.id);
     if (title !== r.title) cur.renamed.push(title);
     await local.apply(r, title !== r.title ? { title } : {});
@@ -71,42 +86,44 @@ function createSync(opts) {
     cur.pulled++;
   }
 
-  // Passo 4 per una riga. `l` è la nota locale (o undefined).
-  // Restituisce 'applied' | 'trashed' | altro.
-  async function pullRow(r, l) {
+  // Passo 4 per una riga. La nota locale si rilegge qui, subito prima di decidere.
+  // Restituisce 'applied' | 'trashed' | 'conflict' | 'none'.
+  async function pullRow(r) {
     const st = state.notes[r.id];
+    const l = freshNote(r.id);
+    const rh = hashNote(r);
     if (!l) {
       if (r.deleted) {
         delete state.delPending[r.id];
         state.notes[r.id] = { rev: r.rev, hash: null };
         return 'none';
       }
-      if (state.delPending[r.id]) {
-        // Remoto invariato dall'ultima versione concordata: la lapide partirà al push.
-        if (st && r.rev === st.rev) return 'none';
-        delete state.delPending[r.id]; // remoto cambiato: la nota resuscita
-      }
-      await applyRow(r);
-      state.notes[r.id] = { rev: r.rev, hash: hashText(r.body) };
+      // Remoto invariato dall'ultima versione concordata: la lapide partirà al push.
+      if (state.delPending[r.id] && st && r.rev === st.rev) return 'none';
+      await applyRow(r); // nota nuova, riscaricata o resuscitata
+      delete state.delPending[r.id];
+      state.notes[r.id] = { rev: r.rev, hash: rh };
       return 'applied';
     }
-    const h = hashText(l.body);
+    const h = hashNote(l);
     if (st && h === st.hash) { // nessuna modifica locale
       if (r.rev === st.rev) return 'none';
       if (r.deleted) {
+        guard();
         await local.trash(r.id);
         state.notes[r.id] = { rev: r.rev, hash: null };
         cur.pulled++;
         return 'trashed';
       }
       await applyRow(r);
-      state.notes[r.id] = { rev: r.rev, hash: hashText(r.body) };
+      state.notes[r.id] = { rev: r.rev, hash: rh };
       return 'applied';
     }
     // Modificata in locale (o mai concordata)
     if (st && r.rev === st.rev) return 'none'; // il remoto non è cambiato: si caricherà
-    if (l.body === r.body) { state.notes[r.id] = { rev: r.rev, hash: h }; return 'none'; }
+    if (h === rh) { state.notes[r.id] = { rev: r.rev, hash: h }; return 'none'; }
     if (r.deleted) { state.notes[r.id] = { rev: r.rev, hash: null }; return 'none'; } // vince la locale
+    guard();
     const id = newId();
     const title = uniqueTitle(r.title + ' (conflitto ' + today() + ')', id);
     await local.apply(r, { id, title });
@@ -142,22 +159,25 @@ function createSync(opts) {
   });
 
   async function pushNote(id) {
-    let n = local.notes().find(x => x.id === id);
-    if (!n || state.delPending[id] || !needsPush(n)) return;
+    let n = freshNote(id);
+    if (!n || !needsPush(n)) return;
     await uploadImages(n);
-    n = local.notes().find(x => x.id === id) || n; // la rinomina di un'immagine cambia il testo
     for (let attempt = 0; attempt < 2; attempt++) {
+      n = freshNote(id); // la rinomina di un'immagine o l'utente possono averla cambiata
+      if (!n) return;
       const st = state.notes[id];
       const r = await api.rpc('push_note', pushArgs(n, st ? st.rev : 0, false));
       if (r && r.ok) {
-        state.notes[id] = { rev: r.row.rev, hash: hashText(n.body) };
+        state.notes[id] = { rev: r.row.rev, hash: hashNote(n) };
         cur.pushed++;
+        cur.pushTs.push(r.row.updated_at);
         return;
       }
       if (!r || !r.row) { delete state.notes[id]; continue; } // sparita dal cloud: si ricrea
-      await pullRow(r.row, n);
+      await pullRow(r.row);
       const st2 = state.notes[id];
-      if (st2 && st2.hash === hashText(n.body)) return; // stesso testo: concordata
+      const now = freshNote(id);
+      if (!now || (st2 && st2.hash === hashNote(now))) return; // concordata
     }
   }
 
@@ -167,13 +187,20 @@ function createSync(opts) {
       const snap = typeof state.delPending[id] === 'object' ? state.delPending[id] : rowById.get(id);
       if (!st || !snap) { delete state.delPending[id]; continue; } // mai arrivata nel cloud
       const r = await api.rpc('push_note', pushArgs(Object.assign({}, snap, { id }), st.rev, true));
+      if (r && r.ok) {
+        state.notes[id] = { rev: r.row.rev, hash: null };
+        cur.pushed++;
+        cur.pushTs.push(r.row.updated_at);
+      } else if (!r || !r.row) {
+        delete state.notes[id];
+      } else if (r.row.deleted) {
+        state.notes[id] = { rev: r.row.rev, hash: null };
+      } else {
+        // Il remoto è cambiato dopo l'ultima versione concordata: la nota resuscita
+        await applyRow(r.row);
+        state.notes[id] = { rev: r.row.rev, hash: hashNote(r.row) };
+      }
       delete state.delPending[id];
-      if (r && r.ok) { state.notes[id] = { rev: r.row.rev, hash: null }; cur.pushed++; continue; }
-      if (!r || !r.row) { delete state.notes[id]; continue; }
-      if (r.row.deleted) { state.notes[id] = { rev: r.row.rev, hash: null }; continue; }
-      // Il remoto è cambiato dopo l'ultima versione concordata: la nota resuscita
-      await applyRow(r.row);
-      state.notes[id] = { rev: r.row.rev, hash: hashText(r.row.body) };
     }
   }
 
@@ -229,10 +256,15 @@ function createSync(opts) {
     }
   }
 
+  const isPresent = () => {
+    const set = new Set();
+    for (const n of local.notes()) if (!state.delPending[n.id]) set.add(n.id);
+    return set;
+  };
+  const later = (a, b) => !a || (b && Date.parse(b) > Date.parse(a)) ? b : a;
+
   async function go() {
-    const notesNow = local.notes();
-    const present = new Map();
-    for (const n of notesNow) if (!state.delPending[n.id]) present.set(n.id, n);
+    let present = isPresent();
 
     // Passo 2: lettura con sovrapposizione
     let since = state.lastPull ? new Date(Date.parse(state.lastPull) - OVERLAP_MS).toISOString() : null;
@@ -242,22 +274,29 @@ function createSync(opts) {
     const full = since && (Object.keys(state.notes).some(missing) ||
       Object.keys(state.delPending).some(id => state.delPending[id] === true && state.notes[id]));
     if (full) since = null;
+    const selectStart = Date.now();
     const rows = await api.select('notes', since);
     const nbRows = await api.select('notebooks', nbSince);
 
-    // Passo 3: prima unione
-    if (!state.lastPull) {
+    // Passo 3: prima unione (archivio mai sincronizzato). Note rilette dopo la lettura remota.
+    if (!state.lastPull && !Object.keys(state.notes).length) {
       const live = rows.filter(r => !r.deleted);
+      const notesNow = local.notes().filter(n => !state.delPending[n.id]);
       if (live.length && notesNow.length) {
         if (notesNow.some(n => !n.untouchedSeed)) {
           const remoteIds = new Set(rows.map(r => r.id));
+          const ids = new Set(notesNow.map(n => n.id));
           const ok = await local.confirmMerge({
-            incoming: live.filter(r => !present.has(r.id)),
+            incoming: live.filter(r => !ids.has(r.id)),
             outgoing: notesNow.filter(n => !remoteIds.has(n.id)),
           });
           if (!ok) return Object.assign(result(), { skipped: 'declined' });
         } else {
-          for (const n of notesNow) { await local.trash(n.id); present.delete(n.id); }
+          for (const n of notesNow) {
+            guard();
+            const f = freshNote(n.id);
+            if (f && f.untouchedSeed) await local.trash(n.id);
+          }
         }
       }
     }
@@ -267,22 +306,21 @@ function createSync(opts) {
     for (const n of toPush()) await uploadImages(n);
     await persist();
 
-    // Passo 4: righe remote
+    // Passo 4: righe remote. Prima le note già presenti (rinomine comprese), poi
+    // quelle nuove: così il controllo dei titoli doppi vede i titoli aggiornati.
+    present = isPresent();
     const rowById = new Map();
     let maxTs = state.lastPull;
-    // Prima le note già presenti (rinomine comprese), poi quelle nuove: così il
-    // controllo dei titoli doppi vede i titoli già aggiornati.
     const ordered = rows.filter(r => present.has(r.id)).concat(rows.filter(r => !present.has(r.id)));
     for (const r of ordered) {
       rowById.set(r.id, r);
-      const what = await pullRow(r, present.get(r.id));
-      if (what === 'applied') present.set(r.id, { id: r.id });
-      else if (what === 'trashed') present.delete(r.id);
-      if (!maxTs || Date.parse(r.updated_at) > Date.parse(maxTs)) maxTs = r.updated_at;
+      await pullRow(r);
+      maxTs = later(maxTs, r.updated_at);
     }
-    for (const r of nbRows) if (!maxTs || Date.parse(r.updated_at) > Date.parse(maxTs)) maxTs = r.updated_at;
+    for (const r of nbRows) maxTs = later(maxTs, r.updated_at);
     if (since === null && state.lastPull) {
       // Lettura completa: le note concordate assenti dal cloud non sono più concordate
+      present = isPresent();
       for (const id of Object.keys(state.notes)) if (missing(id) && !rowById.has(id)) delete state.notes[id];
     }
     state.lastPull = maxTs || null;
@@ -296,6 +334,14 @@ function createSync(opts) {
       for (const id of ids) { tried.add(id); await pushNote(id); }
     }
     await pushTombstones(rowById);
+    // lastPull avanza anche con le proprie scritture (cloud vuoto al primo giro),
+    // arretrato del tempo trascorso dalla lettura: le righe altrui scritte nel
+    // frattempo restano nella finestra.
+    for (const ts of cur.pushTs) {
+      const safe = Date.parse(ts) - (Date.now() - selectStart);
+      if (Number.isFinite(safe)) maxTs = later(maxTs, new Date(safe).toISOString());
+    }
+    state.lastPull = maxTs || null;
     await persist();
 
     // Passo 6: quaderni
@@ -315,12 +361,13 @@ function createSync(opts) {
   function run() {
     if (running) return running;
     if (local.busy()) return Promise.resolve({ pulled: 0, pushed: 0, conflicts: [], renamed: [], skipped: 'busy' });
-    cur = { pulled: 0, pushed: 0, conflicts: [], renamed: [], applied: new Set() };
+    cur = { pulled: 0, pushed: 0, conflicts: [], renamed: [], applied: new Set(), pushTs: [] };
     running = (async () => {
       try {
         return await go();
       } catch (e) {
         try { await persist(); } catch (_) { /* resta l'errore originale */ }
+        if (e === BUSY) return Object.assign(result(), { skipped: 'busy' }); // riprova al prossimo giro
         throw e;
       }
     })().finally(() => { running = null; });
