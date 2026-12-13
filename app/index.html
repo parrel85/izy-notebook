@@ -2441,11 +2441,14 @@ function cloudLoadCfg(){
   } catch(e){ return null; }
 }
 function cloudSaveCfg(c){
+  let err = null;
   try {
     const s = c ? JSON.stringify(c) : '';
-    if (isEl){ if (qapi.cloudSave) qapi.cloudSave(s); }
+    if (isEl){ const r = qapi.cloudSave ? qapi.cloudSave(s) : true; if (r !== true) err = String(r); }
     else if (s) localStorage.setItem(CLOUD_KEY, s); else localStorage.removeItem(CLOUD_KEY);
-  } catch(e){}
+  } catch(e){ err = e && e.message || String(e); }
+  if (err) status('Impossibile salvare la configurazione del cloud: ' + err);
+  return !err;
 }
 function syncStateLoad(k){
   try { const s = isEl ? qapi.syncLoad(k) : localStorage.getItem('quaderno.sync.' + k); return s ? JSON.parse(s) : {}; } catch(e){ return {}; }
@@ -2502,6 +2505,7 @@ function cloudRun({force = false} = {}){
     let r;
     try { r = await s.run(); }
     catch(e){
+      if (e && e.cloudBusy && s === cloud.sync){ cloudSet(prev === 'busy' ? 'ok' : prev, cloud.err); cloudSoon(3000); return {pulled:0, pushed:0, conflicts:[], renamed:[], skipped:'busy'}; }
       if (s === cloud.sync) cloudSet(e && e.offline ? 'offline' : 'error', String(e && e.message || e));
       return {error: String(e && e.message || e)};
     } finally { cloudAfter(); }
@@ -2587,24 +2591,45 @@ function cloudLocal(gen){
       body: c && c.ser === m.body ? c.body : m.body, created:n.created, modified:n.modified,
       untouchedSeed: SEED_TITLES.includes(n.title) && n.modified - n.created < 1000, images:m.images};
   };
+  // il testo non ancora salvato della nota aperta entra nella nota: conta come modifica locale
+  const flushOpen = () => { if (cur && (dirty || editTimer)) quietly(flushEdit); };
+  // la nota aperta ha modifiche non salvate: il giro si ferma invece di sovrascriverla
+  const guardOpen = id => {
+    if (!live()) stale();
+    if (cur && cur.id === id && (dirty || editTimer)) throw Object.assign(new Error('Nota aperta in modifica'), {cloudBusy:true});
+  };
   return {
-    notes: () => live() ? db.notes.map(view) : [],
-    note: id => { const n = live() && byId(id); return n ? view(n) : undefined; },
-    // prima di ogni scrittura: il testo non ancora salvato entra nella nota (conta come modifica locale)
+    notes: () => { if (!live()) return []; flushOpen(); return db.notes.map(view); },
+    note: id => { if (!live()) return undefined; flushOpen(); const n = byId(id); return n ? view(n) : undefined; },
     busy(){
       if (!live()) return true;
-      if (cur && (dirty || editTimer)) quietly(flushEdit);
+      flushOpen();
       return !!(scanning || writing || flushTimer || modalCount > 0);
     },
     async apply(row, o = {}){
-      if (!live()) stale();
       const id = o.id || row.id, nb = safeNb(row.nb || '');
+      guardOpen(id);
       const p = mdToNote(row.body, String(row.path || '').split('/').pop() || 'nota.md');
       const title = o.title || row.title || p.title;
       let html = p.html;
       const first = `<div>${esc(p.title)}</div>`;
       if (title !== p.title && html.startsWith(first)) html = `<div>${esc(title)}</div>` + html.slice(first.length);
       const created = Date.parse(row.created) || p.created || now(), modified = Date.parse(row.modified) || p.modified || now();
+      let path = '';
+      if (backend){
+        // nome del file: quello del cloud se valido (solo "Nota.md" o "<quaderno>/Nota.md"), libero
+        // tra le note e sul disco (un .md non ancora letto da rescan non va sovrascritto)
+        const old = (byId(id) || {}).file || '';
+        path = o.title ? '' : String(row.path || '');
+        const seg = path.split('/');
+        const okPath = /\.md$/i.test(path) && seg.length === (nb ? 2 : 1) && (!nb || seg[0] === nb) && seg.every(x => x && !x.startsWith('.') && !/[\\:*?"<>|]/.test(x));
+        if (!okPath) path = (nb ? nb + '/' : '') + safeFile(title) + '.md';
+        const base = path.replace(/\.md$/i, '');
+        const takenDb = x => db.notes.some(m => m.id !== id && m.file && m.file.toLowerCase() === x.toLowerCase());
+        const onDisk = async x => x.toLowerCase() !== old.toLowerCase() && !(await call(() => backend.read(x))).error;
+        for (let i = 2; takenDb(path) || await onDisk(path); i++) path = `${base} (${i}).md`;
+      }
+      guardOpen(id);   // dopo le attese: l'utente può aver ripreso a scrivere
       let n = byId(id);
       if (!n){
         n = {id, title, nb, num:p.num, html, created, modified, fmExtra:p.fmExtra, _w:true};
@@ -2612,10 +2637,6 @@ function cloudLocal(gen){
         db.notes.push(n);
       } else Object.assign(n, {title, nb, html, created, modified, fmExtra:p.fmExtra, num:p.num || n.num, _w:true});
       if (backend){
-        let path = o.title ? fileNameFor(n) : String(row.path || '');
-        const seg = path.split('/');   // solo "Nota.md" o "<quaderno>/Nota.md", nel quaderno della nota
-        const okPath = /\.md$/i.test(path) && seg.length === (nb ? 2 : 1) && (!nb || seg[0] === nb) && seg.every(x => x && !x.startsWith('.') && !/[\\:*?"<>|]/.test(x));
-        if (!okPath || db.notes.some(x => x !== n && x.file && x.file.toLowerCase() === path.toLowerCase())) path = fileNameFor(n);
         if (n.file && n.file !== path && n.mtime != null && !n._renameFrom) n._renameFrom = n.file;
         n.file = path;
         if (nb && !backendDirs.includes(nb)) backendDirs = [...backendDirs, nb];
@@ -2631,7 +2652,7 @@ function cloudLocal(gen){
       await cloudFlush();   // aggiorna mtime e _text: rescan non la scambia per una modifica esterna
     },
     async trash(id){
-      if (!live()) stale();
+      guardOpen(id);
       const done = quietly(() => removeNote(id, true));
       await done; await cloudFlush();
     },

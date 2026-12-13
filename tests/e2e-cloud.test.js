@@ -184,3 +184,84 @@ test('immagine inserita su A con la cartella: B in memoria del browser la mostra
     await A.device.context.close(); await B.device.context.close();
   } finally { await fake.stop(); }
 });
+
+// Trattiene la prima lettura delle note di B, fa scrivere B nella nota aperta e la rilascia.
+async function typeDuringSelect(B, text) {
+  let release; const gate = new Promise(r => { release = r; }); let held = false;
+  await B.route(u => /\/rest\/v1\/notes/.test(String(u)), async route => {
+    if (!held && route.request().method() === 'GET') { held = true; await gate; }
+    route.continue();
+  });
+  const run = B.evaluate(() => window.__quaderno.cloudRun({ force: true }));
+  while (!held) await B.waitForTimeout(20);
+  await typeAtEnd(B, text);
+  release();
+  const r = await run;
+  await B.unroute(u => /\/rest\/v1\/notes/.test(String(u)));
+  return r;
+}
+async function deleteCurrentFromMenu(P) {
+  await P.locator('#menubar .mb', { hasText: 'File' }).dispatchEvent('mousedown');
+  await P.locator('.menu .mi', { hasText: 'Elimina nota' }).dispatchEvent('mouseup');
+  await P.click('.dlg button:has-text("Sì")');
+}
+
+test('scrittura durante la lettura remota: la modifica di A diventa copia di conflitto, il testo di B resta', async () => {
+  const fake = await startFake();
+  try {
+    const A = await openDevice(browser, fake); await syncNow(A);
+    const B = await openDevice(browser, fake);
+    await typeNote(A, 'Spesa', 'latte'); await syncNow(A); await syncNow(B);
+    await openByTitle(B, 'Spesa');
+    await typeAtEnd(A, ' e uova'); await syncNow(A);
+    await typeDuringSelect(B, ' e caffè');
+    await syncNow(B);
+    const txt = await editorText(B);
+    assert.match(txt, /latte e caffè/);
+    assert.doesNotMatch(txt, /uova/);
+    const stored = await B.evaluate(() => window.__quaderno.db().notes.find(n => n.title === 'Spesa').html);
+    assert.match(stored, /caffè/);
+    const copy = (await titles(B)).find(t => /^Spesa \(conflitto \d{4}-\d\d-\d\d\)$/.test(t));
+    assert.ok(copy, 'copia di conflitto presente');
+    noErrors(A, B);
+    await A.device.context.close(); await B.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+test('scrittura durante la lettura remota di una lapide: la nota resta con il testo scritto', async () => {
+  const fake = await startFake();
+  try {
+    const A = await openDevice(browser, fake); await syncNow(A);
+    const B = await openDevice(browser, fake);
+    await typeNote(A, 'Spesa', 'latte'); await syncNow(A); await syncNow(B);
+    await openByTitle(B, 'Spesa');
+    await deleteCurrentFromMenu(A); await syncNow(A);
+    assert.equal(rows(fake).find(r => r.title === 'Spesa').deleted, true);
+    await typeDuringSelect(B, ' e caffè');
+    await syncNow(B);
+    assert.ok((await titles(B)).includes('Spesa'), 'la nota resta');
+    assert.match(await editorText(B), /latte e caffè/);
+    const r = rows(fake).find(x => x.title === 'Spesa');
+    assert.equal(r.deleted, false, 'la versione di B torna nel cloud');
+    assert.match(r.body, /caffè/);
+    noErrors(A, B);
+    await A.device.context.close(); await B.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+test('nota nuova dal cloud con la cartella: un file .md non ancora letto non viene sovrascritto', async () => {
+  const fake = await startFake();
+  try {
+    const A = await openDevice(browser, fake); await syncNow(A);
+    const B = await openDevice(browser, fake, { folder: 'mem' }); await syncNow(B);
+    await typeNote(A, 'Spesa', 'latte'); await syncNow(A);
+    // file scritto da fuori (es. OneDrive) che rescan non ha ancora visto
+    await B.evaluate(() => window.__mem.md.set('Spesa.md', { text: '# Spesa\nda fuori\n', mtime: Date.now() }));
+    await syncNow(B);
+    const files = await B.evaluate(() => Object.fromEntries([...window.__mem.md].map(([k, v]) => [k, v.text])));
+    assert.match(files['Spesa.md'], /da fuori/);
+    assert.match(files['Spesa (2).md'] || '', /latte/);
+    noErrors(A, B);
+    await A.device.context.close(); await B.device.context.close();
+  } finally { await fake.stop(); }
+});
