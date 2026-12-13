@@ -31,7 +31,7 @@ function createSupa(cfg) {
   function refresh() {
     if (refreshing) return refreshing;
     const rt = session && session.refresh_token;
-    refreshing = (async () => {
+    const p = (async () => {
       try {
         if (!rt) throw err('Sessione scaduta', { auth: true });
         const res = await raw(base + '/auth/v1/token?grant_type=refresh_token', {
@@ -40,28 +40,44 @@ function createSupa(cfg) {
           body: JSON.stringify({ refresh_token: rt }),
         });
         if (!res.ok) { await readJson(res); throw err('Sessione scaduta', { auth: true }); }
-        const s = await readJson(res);
-        setSession(s);
+        setSession(await readJson(res));
       } catch (e) {
         if (e.offline) throw e;
         setSession(null);
         throw err('Sessione scaduta: accedi di nuovo', { auth: true });
-      } finally { refreshing = null; }
+      }
     })();
-    return refreshing;
+    refreshing = p;
+    // Sempre liberato, anche se la promessa fallisce subito
+    const clear = () => { if (refreshing === p) refreshing = null; };
+    p.then(clear, clear);
+    return p;
   }
 
-  // Richiesta autenticata; su 401 rinnova una volta e ripete.
+  // Token scaduto: HTTP 401, oppure (Storage reale) 400/403 con corpo InvalidJWT / "exp".
+  async function isExpired(res) {
+    if (res.status === 401) return true;
+    if (res.status !== 400 && res.status !== 403) return false;
+    let body;
+    try { body = JSON.parse(await res.clone().text()); } catch (_) { return false; }
+    if (!body || typeof body !== 'object') return false;
+    const msg = String(body.message || body.msg || '');
+    return body.error === 'InvalidJWT' || String(body.statusCode) === '401' ||
+      /jwt expired|token.*expired|"exp" claim/i.test(msg);
+  }
+
+  // Richiesta autenticata; se il token è scaduto rinnova una volta e ripete.
   async function authed(path, init) {
     if (!session) throw err('Non hai effettuato l\'accesso', { auth: true });
+    if (session.expires_at && session.expires_at - 60 < Date.now() / 1000) await refresh();
     const go = () => raw(base + path, Object.assign({}, init, {
       headers: Object.assign({ apikey: key, Authorization: 'Bearer ' + session.access_token }, init.headers || {}),
     }));
     let res = await go();
-    if (res.status === 401) {
+    if (await isExpired(res)) {
       await refresh();
       res = await go();
-      if (res.status === 401) { setSession(null); throw err('Sessione scaduta: accedi di nuovo', { auth: true }); }
+      if (await isExpired(res)) { setSession(null); throw err('Sessione scaduta: accedi di nuovo', { auth: true }); }
     }
     return res;
   }
@@ -145,10 +161,21 @@ function createSupa(cfg) {
     },
 
     async size(path) {
-      const res = await authed('/storage/v1/object/authenticated/' + BUCKET + '/' + encPath(uidPath(path)), { method: 'HEAD', headers: {} });
+      const url = '/storage/v1/object/authenticated/' + BUCKET + '/' + encPath(uidPath(path));
+      const res = await authed(url, { method: 'HEAD', headers: {} });
       if (res.ok) { const n = Number(res.headers.get('content-length')); return Number.isFinite(n) ? n : null; }
-      if (res.status === 404 || res.status === 400) return null;
-      throw httpError(res, null);
+      if (res.status === 404) return null;
+      if (res.status !== 400 && res.status !== 403) throw httpError(res, null);
+      // HEAD non ha corpo: per distinguere "assente" da un errore vero rileggo con GET (primo byte)
+      const g = await authed(url, { method: 'GET', headers: { Range: 'bytes=0-0' } });
+      if (g.ok) {
+        const cr = /\/(\d+)$/.exec(g.headers.get('content-range') || '');
+        const n = cr ? Number(cr[1]) : Number(g.headers.get('content-length'));
+        return Number.isFinite(n) ? n : null;
+      }
+      const body = await readJson(g);
+      if (g.status === 404 || (body && typeof body === 'object' && String(body.statusCode) === '404')) return null;
+      throw httpError(g, body);
     },
 
     async download(path) {

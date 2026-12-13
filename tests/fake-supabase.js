@@ -8,6 +8,7 @@ function start(opts) {
   const key = 'fake-anon-key-' + crypto.randomBytes(6).toString('hex');
   const state = { users, notes: {}, notebooks: {}, objects: {}, tokens: {}, refresh: {}, signed: {} };
   let dupStyle = '409';
+  let expStyle = '401';
   let clock = Date.parse('2026-01-01T00:00:00.000Z');
   const tick = () => new Date(clock += 7).toISOString(); // strettamente crescente
 
@@ -38,6 +39,11 @@ function start(opts) {
       expires_at: Math.floor(Date.now() / 1000) + expires_in, refresh_token: refresh,
       user: { id: user.id, email: user.email, aud: 'authenticated', role: 'authenticated' },
     };
+  }
+  // Token noto ma scaduto?
+  function isExpiredToken(req) {
+    const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+    return !!(m && state.tokens[m[1]] && state.tokens[m[1]].expired);
   }
   function authUser(req) {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
@@ -107,7 +113,12 @@ function start(opts) {
     }
 
     const user = authUser(req);
-    if (!user) return unauthorized(res);
+    if (!user) {
+      if (expStyle === '400' && p.startsWith('/storage/') && isExpiredToken(req)) {
+        return send(res, 400, { statusCode: '400', error: 'InvalidJWT', message: '"exp" claim timestamp check failed' });
+      }
+      return unauthorized(res);
+    }
     const uid = user.id;
 
     if ((m = /^\/rest\/v1\/(notes|notebooks)$/.exec(p))) {
@@ -190,6 +201,7 @@ function start(opts) {
         url: 'http://127.0.0.1:' + server.address().port,
         key, state,
         setDuplicateStyle(s) { if (s !== '400' && s !== '409') throw new Error('stile non valido'); dupStyle = s; },
+        setExpiredStyle(s) { if (s !== '400' && s !== '401') throw new Error('stile non valido'); expStyle = s; },
         // Scade gli access token; con `anche` true anche i refresh token.
         expireTokens(anche) {
           for (const t of Object.values(state.tokens)) t.expired = true;

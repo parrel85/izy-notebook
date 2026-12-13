@@ -199,3 +199,59 @@ test('sessione iniziale e dati separati per utente', async () => {
     await assert.rejects(c.select('notes', null), e => e.auth === true);
   } finally { await srv.stop(); }
 });
+
+test('token scaduto con Storage che risponde 400 InvalidJWT: upload/size/download si riprendono', async () => {
+  const { srv, supa, sessions } = await setup();
+  try {
+    srv.setExpiredStyle('400');
+    await supa.signIn('g@example.test', 'segreta');
+    const blob = new Blob([new Uint8Array(5)]);
+    srv.expireTokens();
+    assert.equal(await supa.upload('e/a.bin', blob, 'application/octet-stream'), 'ok');
+    srv.expireTokens();
+    assert.equal(await supa.size('e/a.bin'), 5);
+    srv.expireTokens();
+    assert.equal((await supa.download('e/a.bin')).size, 5);
+    srv.expireTokens();
+    assert.equal(await supa.size('e/assente.bin'), null);
+    assert.ok(sessions.length >= 5);
+    // senza rinnovo possibile: errore auth, mai null
+    srv.expireTokens(true);
+    await assert.rejects(supa.size('e/a.bin'), e => e.auth === true);
+  } finally { await srv.stop(); }
+});
+
+test('rinnovo proattivo con expires_at vicino', async () => {
+  const { srv, supa, sessions } = await setup();
+  try {
+    await supa.signIn('g@example.test', 'segreta');
+    const s = sessions[0];
+    const supa2 = createSupa({ url: srv.url, key: srv.key, session: Object.assign({}, s, { expires_at: Math.floor(Date.now() / 1000) + 10 }), onSession: x => sessions.push(x) });
+    const n = sessions.length;
+    await supa2.select('notes', null);
+    assert.equal(sessions.length, n + 1);
+  } finally { await srv.stop(); }
+});
+
+test('senza refresh token: errore auth e nessuna promessa bloccata', async () => {
+  const { srv } = await setup();
+  try {
+    const supa = createSupa({ url: srv.url, key: srv.key, session: { access_token: 'x', user: { id: 'u', email: 'e' } } });
+    await assert.rejects(supa.select('notes', null), e => e.auth === true);
+    await assert.rejects(supa.select('notes', null), e => e.auth === true);
+  } finally { await srv.stop(); }
+});
+
+test('percorso con accenti e più segmenti', async () => {
+  const { srv, supa } = await setup();
+  try {
+    await supa.signIn('g@example.test', 'segreta');
+    const p = 'Analisi 2/allegati/grafico è.png';
+    assert.equal(await supa.upload(p, new Blob([new Uint8Array(7)]), 'image/png'), 'ok');
+    assert.equal(await supa.size(p), 7);
+    const r = await fetch(await supa.signedUrl(p));
+    assert.equal(r.status, 200);
+    assert.equal((await r.arrayBuffer()).byteLength, 7);
+    assert.equal((await supa.download(p)).size, 7);
+  } finally { await srv.stop(); }
+});
