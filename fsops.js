@@ -109,6 +109,16 @@ const ops = {
     if (!fs.existsSync(pa) || fs.existsSync(pb)) return { ok: true };
     fs.mkdirSync(path.dirname(pb), { recursive: true });
     fs.copyFileSync(pa, pb); return { ok: true };
+  },
+  // per la sincronizzazione nel cloud: esistenza, lettura e rinomina di un'immagine
+  hasBin: (f, r) => ({ ok: true, exists: fs.existsSync(rel(f, r, 'img')) }),
+  readBin: (f, r) => ({ ok: true, bytes: fs.readFileSync(rel(f, r, 'img')) }),
+  renameBin: (f, a, b) => {
+    const pa = rel(f, a, 'img'), pb = rel(f, b, 'img');
+    if (!fs.existsSync(pa)) return { ok: true };
+    if (fs.existsSync(pb)) return { error: 'esiste già il file ' + b };
+    fs.mkdirSync(path.dirname(pb), { recursive: true });
+    fs.renameSync(pa, pb); return { ok: true };
   }
 };
 

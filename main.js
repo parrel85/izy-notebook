@@ -1,7 +1,8 @@
 // Quaderno - processo principale Electron
-const { app, BrowserWindow, ipcMain, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, dialog, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const fsops = require('./fsops');
 
 const userFile = name => path.join(app.getPath('userData'), name);
@@ -40,6 +41,37 @@ ipcMain.on('settings:load', e => { e.returnValue = readText(SETTINGS()); });
 ipcMain.on('settings:save', (e, json) => {
   try { fs.mkdirSync(path.dirname(SETTINGS()), { recursive: true }); fs.writeFileSync(SETTINGS(), json, 'utf8'); e.returnValue = true; }
   catch (err) { e.returnValue = String(err); }
+});
+// Cloud: configurazione e sessione ({url, key, session}). Cifrata con safeStorage quando
+// il sistema lo permette (cloud.bin), altrimenti in chiaro (cloud.json). '' = nessuna.
+const CLOUD_BIN = () => userFile('cloud.bin'), CLOUD_JSON = () => userFile('cloud.json');
+const rmQuiet = f => { try { fs.unlinkSync(f); } catch (err) {} };
+ipcMain.on('cloud:load', e => {
+  let out = '';
+  try {
+    if (fs.existsSync(CLOUD_BIN()) && safeStorage.isEncryptionAvailable()) out = safeStorage.decryptString(fs.readFileSync(CLOUD_BIN()));
+  } catch (err) { out = ''; }
+  e.returnValue = out || readText(CLOUD_JSON()) || '';
+});
+ipcMain.on('cloud:save', (e, json) => {
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    if (!json) { rmQuiet(CLOUD_BIN()); rmQuiet(CLOUD_JSON()); }
+    else if (safeStorage.isEncryptionAvailable()) { fs.writeFileSync(CLOUD_BIN(), safeStorage.encryptString(String(json))); rmQuiet(CLOUD_JSON()); }
+    else { fs.writeFileSync(CLOUD_JSON(), String(json), 'utf8'); rmQuiet(CLOUD_BIN()); }
+    e.returnValue = true;
+  } catch (err) { e.returnValue = String(err); }
+});
+// Stato di sincronizzazione per account e archivio: userData/sync/<sha1(chiave)>.json
+const syncFile = key => path.join(app.getPath('userData'), 'sync', crypto.createHash('sha1').update(String(key)).digest('hex') + '.json');
+ipcMain.on('sync:load', (e, key) => { e.returnValue = readText(syncFile(key)) || ''; });
+ipcMain.on('sync:save', (e, key, json) => {
+  try {
+    const f = syncFile(key), tmp = f + '.tmp';
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(tmp, String(json), 'utf8'); fs.renameSync(tmp, f);
+    e.returnValue = true;
+  } catch (err) { e.returnValue = String(err); }
 });
 ipcMain.on('legacy:load', e => { e.returnValue = readText(LEGACY()); });
 ipcMain.on('legacy:done', e => {

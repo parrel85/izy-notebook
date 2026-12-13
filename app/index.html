@@ -351,6 +351,8 @@ body.moderno ::-webkit-scrollbar-corner{background:transparent}
   </div>
 </div></div>
 
+<script src="supa.js"></script>
+<script src="sync.js"></script>
 <script>
 (() => {
 'use strict';
@@ -476,6 +478,7 @@ function persistLocal(){
   updateStatus();
 }
 function persist(){
+  if (!cloudQuiet) cloudSoon(3000);
   if (!backend) return persistLocal();
   clearTimeout(flushTimer); flushTimer = setTimeout(() => { flushTimer = null; flushWrites(); }, 60);
 }
@@ -568,6 +571,7 @@ async function useFolder(b, {copyFrom = null} = {}){
     }
   }
   if (cur) commit();
+  cloudDetach();
   backend = b; backendDirs = r.dirs || []; db.notes = notes; cur = null; hist = []; hpos = -1;
   if (src) for (const s of src){
     if (!s || typeof s.html !== 'string') continue;
@@ -583,6 +587,7 @@ async function useFolder(b, {copyFrom = null} = {}){
   openNote(start.id);
   updateFolderPanel();
   if (!legacy) status(`Cartella di lavoro: ${b.label} — ${db.notes.length} note.`);
+  cloudAttach();
   return true;
 }
 /* controlla la cartella: note nuove, modificate o cancellate da fuori */
@@ -632,13 +637,14 @@ async function rescan(){
 }
 let rescanTimer = null;
 const rescanSoon = () => { clearTimeout(rescanTimer); rescanTimer = setTimeout(rescan, 400); };
+const SEED_TITLES = ['Scorciatoie da tastiera', 'Inizia da qui'];   // le note create da seed()
 function seed(){
   const L = t => `<a class="nl">${esc(t)}</a>`;
   const H = (i,t) => `<span style="background-color: ${HL[i].color};">${esc(t)}</span>`;
   const D = s => `<div>${s || '<br>'}</div>`;
   const k = MOD;
-  createNote('Scorciatoie da tastiera', [
-    'Scorciatoie da tastiera', '',
+  createNote(SEED_TITLES[0], [
+    SEED_TITLES[0], '',
     `${k}N         nuova nota`,
     `${k}O         libreria (cerca in tutte le note)`,
     `${k}L         collega la parola/frase selezionata`,
@@ -651,8 +657,8 @@ function seed(){
     `${k}P         stampa`, '',
     'Torna a ' + '\u0000'
   ].map(esc).map(s => s.replace('\u0000', L('Inizia da qui'))).map(D).join(''));
-  const a = createNote('Inizia da qui', [
-    D(esc('Inizia da qui')), D(''),
+  const a = createNote(SEED_TITLES[1], [
+    D(esc(SEED_TITLES[1])), D(''),
     D(esc('Benvenuto nel tuo Quaderno. La prima riga di ogni nota è il suo titolo.')), D(''),
     D(esc('Seleziona una parola o una frase e premi ' + k + 'L: diventa un ') + L('collegamento') + esc('. Se nella libreria esiste già una nota con quel titolo, si riapre; altrimenti ne nasce una nuova, con quel titolo.')), D(''),
     D(esc('Basta poi scrivere il titolo di una nota esistente, ad esempio Scorciatoie da tastiera, e il collegamento compare da solo (Note > Collegamento automatico).')), D(''),
@@ -666,6 +672,7 @@ function seed(){
 
 /* ================= pulizia HTML ================= */
 const IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
+const imgMime = p => { const e = ((/\.(\w+)$/.exec(p) || [])[1] || '').toLowerCase(); return {jpg:'image/jpeg', jpeg:'image/jpeg', svg:'image/svg+xml'}[e] || 'image/' + (e || 'png'); };
 function okImgPath(p){
   if (!p || p.length > 500) return false;
   if (/^https?:\/\/[^\s"<>]+$/i.test(p)) return true;
@@ -894,6 +901,9 @@ function elBackend(folder){            // app desktop: il file system lo gestisc
     mkdir: d => f('mkdir', d), renameDir: (a, b) => f('renameDir', a, b), trashDir: d => f('trashDir', d),
     writeBin: async (r, blob) => f('writeBin', r, new Uint8Array(await blob.arrayBuffer())),
     copyBin: (a, b) => f('copyBin', a, b),
+    hasBin: r => !!f('hasBin', r).exists,
+    readBin: r => { const x = f('readBin', r); if (x.error) throw new Error(x.error); return new Blob([x.bytes], {type:imgMime(r)}); },
+    renameBin: (a, b) => f('renameBin', a, b),
     url: r => qapi.fileUrl(folder, r),
     open: () => qapi.openPath(folder)};
 }
@@ -966,6 +976,15 @@ function fsaBackend(root){             // Chrome / Edge: File System Access API
       await writeIn(name, blob); return {ok:true, name};
     },
     async copyBin(a, b){ if (!(await exists(a)) || await exists(b)) return {ok:true}; await writeIn(b, await (await fileH(a)).getFile()); return {ok:true}; },
+    hasBin: r => exists(r),
+    async readBin(r){ return (await fileH(r)).getFile(); },
+    async renameBin(a, b){
+      if (!(await exists(a))) return {ok:true};
+      if (await exists(b)) return {error:'esiste già il file ' + b};
+      await writeIn(b, await (await fileH(a)).getFile());
+      const [ds, n] = split(a); await (await dirOf(ds)).removeEntry(n); urls.delete(a);
+      return {ok:true};
+    },
     async url(r){
       if (urls.has(r)) return urls.get(r);
       try { const u = URL.createObjectURL(await (await fileH(r)).getFile()); urls.set(r, u); return u; } catch(e){ return ''; }
@@ -1322,6 +1341,7 @@ async function resolveImages(){
     const p = im.getAttribute('data-src'); let u = '';
     if (/^https?:/i.test(p)) u = p;
     else if (backend){ try { u = await backend.url(base + p); } catch(e){} }
+    else if (cloud.sync) u = await cloudImageUrl(base + p);
     if (cur !== n) return;
     if (u){ if (im.getAttribute('src') !== u) im.src = u; }
     else im.alt = '[immagine non trovata: ' + p + ']';
@@ -1344,7 +1364,8 @@ const IMG_TYPES = /^image\/(png|jpeg|gif|webp|bmp|svg\+xml)$/;
 async function insertImages(files){
   files = files.filter(f => IMG_TYPES.test(f.type));
   if (!files.length) return false;
-  if (!backend){ msgBox('Immagini', 'Per inserire immagini serve una cartella di lavoro\n(File > Cartella di lavoro): le immagini vengono salvate nella sottocartella "allegati".', {icon:'i'}); return true; }
+  const toCloud = !backend && !!(cloud.sync && cloud.api.user());   // web senza cartella ma con il cloud: direttamente nel bucket
+  if (!backend && !toCloud){ msgBox('Immagini', 'Per inserire immagini serve una cartella di lavoro\n(File > Cartella di lavoro): le immagini vengono salvate nella sottocartella "allegati".', {icon:'i'}); return true; }
   if (!cur) return true;
   const s = getSelection();
   const range = s.rangeCount && editor.contains(s.getRangeAt(0).commonAncestorContainer) ? s.getRangeAt(0).cloneRange() : null;
@@ -1353,7 +1374,15 @@ async function insertImages(files){
     const ext = {'image/jpeg':'jpg', 'image/svg+xml':'svg'}[f.type] || f.type.split('/')[1];
     let base = f.name && !/^image\.\w+$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') : 'immagine-' + isoLocal(now()).replace(/[-:]/g, '').replace('T', '-');
     base = safeFile(base).replace(/\s+/g, '-').slice(0, 60);
-    const r = await call(() => backend.writeBin(pre + 'allegati/' + base + '.' + ext, f));
+    // suffisso casuale sempre: due dispositivi non scelgono mai lo stesso nome
+    const name = () => base + '-' + Math.random().toString(36).slice(2, 6).padEnd(4, '0') + '.' + ext;
+    if (toCloud){
+      const r = await cloudUploadImage(pre + 'allegati/', name, f);
+      if (r.error){ status('Impossibile caricare l\'immagine nel cloud: ' + r.error); continue; }
+      tags.push(`<img data-src="${esc(r.name.slice(pre.length))}">`);
+      continue;
+    }
+    const r = await call(() => backend.writeBin(pre + 'allegati/' + name(), f));
     if (r.error){ status('Impossibile salvare l\'immagine: ' + r.error); continue; }
     tags.push(`<img data-src="${esc(r.name.slice(pre.length))}">`);
   }
@@ -1362,7 +1391,7 @@ async function insertImages(files){
   if (range){ s.removeAllRanges(); s.addRange(range); }
   document.execCommand('insertHTML', false, tags.join(' '));
   await resolveImages(); onEdit();
-  status(tags.length === 1 ? 'Immagine inserita (salvata in "allegati").' : `${tags.length} immagini inserite.`);
+  status(tags.length === 1 ? (toCloud ? 'Immagine inserita (salvata nel cloud).' : 'Immagine inserita (salvata in "allegati").') : `${tags.length} immagini inserite.`);
   return true;
 }
 function pickImage(){ pickFiles('image/*', true, files => insertImages(files)); }
@@ -1437,6 +1466,7 @@ async function moveNote(n, nb){
     n._w = true; await flushWrites();
   } else { n.nb = nb; n.num = nextNum(nb, n); n._w = true; persist(); }
   if (n === cur){ db.settings.lastNb = nb; saveSettings(); resolveImages(); }
+  cloudSoon(3000);
   updateChrome(); status(`"${n.title}" spostata nel quaderno ${nbName(nb)}.`);
 }
 function chooseNotebook(title, current){
@@ -1479,6 +1509,8 @@ async function renameNotebook(nb){
     persist();
   }
   if (db.settings.lastNb === nb) db.settings.lastNb = nn;
+  if (cloud.sync) cloud.sync.markNotebookDeleted(nb);   // nel cloud: eliminazione più creazione
+  cloudSoon(3000);
   saveSettings(); updateChrome(); status(`Quaderno "${nb}" rinominato in "${nn}".`);
 }
 async function deleteNotebook(nb){
@@ -1488,6 +1520,7 @@ async function deleteNotebook(nb){
       ? `Il quaderno "${nb}" contiene ${list.length} note.\nLe note passano nel quaderno Generale, con le loro immagini;\nla cartella del quaderno va nel _cestino.`
       : `Eliminare il quaderno vuoto "${nb}"?`, {icon:'w', buttons:['OK','Annulla'], def:1});
   if (r !== 'OK') return;
+  if (cloud.sync) cloud.sync.markNotebookDeleted(nb);
   for (const n of list) await moveNote(n, '');
   if (backend){
     await flushWrites();
@@ -1570,24 +1603,33 @@ function newNote(nb){
   status('Nuova nota: scrivi il titolo sulla prima riga.');
 }
 function deleteNote(id){
-  const n = byId(id); if (!n) return;
+  if (!byId(id)) return;
+  if (cloud.sync) cloud.sync.markDeleted(id);   // prima di toglierla: la lapide porta il suo testo
+  removeNote(id);
+}
+/* toglie la nota dall'archivio (file nel _cestino); fromCloud: nessuna nota nuova se era l'ultima */
+function removeNote(id, fromCloud = false){
+  const n = byId(id); if (!n) return Promise.resolve();
   db.notes = db.notes.filter(x => x !== n);
   hist = hist.filter(x => x !== id);
+  let done = Promise.resolve();
   if (backend && n.file && n.mtime != null){
     const b = backend, f = n.file;
-    call(() => b.trash(f)).then(r => { if (r.error) status('Impossibile spostare il file nel cestino: ' + r.error); });
+    done = call(() => b.trash(f)).then(r => { if (r.error) status('Impossibile spostare il file nel cestino: ' + r.error); });
   }
   if (cur === n){
     cur = null; hpos = hist.length - 1;
     let next = hist[hpos] && byId(hist[hpos]);
     if (!next) next = [...db.notes].sort((a, b) => b.modified - a.modified)[0];
-    if (!next) next = createNote('Nuova nota');
+    if (!next && !fromCloud) next = createNote('Nuova nota');
     persist();
-    openNote(next.id, {push: !hist.includes(next.id)});
+    if (next) openNote(next.id, {push: !hist.includes(next.id)});
+    else { editor.innerHTML = '<div><br></div>'; updateChrome(); }   // la sincronizzazione ne aprirà una alla fine del giro
   } else {
     hpos = cur ? hist.lastIndexOf(cur.id) : hist.length - 1;
     persist(); markBroken(); updateChrome();
   }
+  return done;
 }
 async function askDeleteCurrent(){
   if (!cur) return;
@@ -1961,10 +2003,12 @@ async function chooseFolder(){
 }
 async function useBrowserMemory(){
   commit(); await flushWrites();
+  cloudDetach();
   backend = null; db.settings.storage = 'local'; saveSettings();
   loadLocal(); cur = null; hist = []; hpos = -1;
   openNote([...db.notes].sort((a, b) => b.modified - a.modified)[0].id);
   updateFolderPanel(); status('Ora le note sono salvate nella memoria del browser.');
+  cloudAttach();
 }
 function openFolder(){ if (backend) backend.open(); }
 function updateFolderPanel(){
@@ -2380,6 +2424,272 @@ document.addEventListener('visibilitychange', () => { if (document.hidden){ flus
 addEventListener('focus', rescanSoon);
 setInterval(() => { if (!document.hidden) rescan(); }, 4000);
 
+/* ================= cloud (Supabase, facoltativo) =================
+   Configurazione: JSON {url, key, session} in localStorage['quaderno.cloud'] (web)
+   oppure cifrata dall'app desktop (qapi.cloudLoad / cloudSave). Senza configurazione
+   nessuna richiesta di rete. Lo stato di sincronizzazione è per account e per archivio:
+   localStorage['quaderno.sync.<utente>.<archivio>'] oppure qapi.syncLoad / syncSave. */
+const CLOUD_KEY = 'quaderno.cloud';
+const cloud = {cfg:null, api:null, sync:null, state:null, key:'', status:'off', last:null, err:'', running:null, gen:0, declined:null};
+let cloudTimer = null, cloudQuiet = 0, cloudUrls = new Map();
+const archiveKey = () => !backend ? 'local' : backend.kind === 'fsa' ? 'fsa:' + backend.root.name : 'el:' + (backend.folder || backend.label);
+function cloudLoadCfg(){
+  try {
+    const s = isEl ? (qapi.cloudLoad ? qapi.cloudLoad() : '') : localStorage.getItem(CLOUD_KEY);
+    const c = s && JSON.parse(s);
+    return c && c.url && c.key ? c : null;
+  } catch(e){ return null; }
+}
+function cloudSaveCfg(c){
+  try {
+    const s = c ? JSON.stringify(c) : '';
+    if (isEl){ if (qapi.cloudSave) qapi.cloudSave(s); }
+    else if (s) localStorage.setItem(CLOUD_KEY, s); else localStorage.removeItem(CLOUD_KEY);
+  } catch(e){}
+}
+function syncStateLoad(k){
+  try { const s = isEl ? qapi.syncLoad(k) : localStorage.getItem('quaderno.sync.' + k); return s ? JSON.parse(s) : {}; } catch(e){ return {}; }
+}
+function syncStateSave(k, st){
+  try { const s = JSON.stringify(st); if (isEl) qapi.syncSave(k, s); else localStorage.setItem('quaderno.sync.' + k, s); }
+  catch(e){ status('Impossibile salvare lo stato della sincronizzazione: ' + e.message); }
+}
+function cloudPaint(){}   // indicatore nella barra di stato: lo disegna la finestra Cloud
+function cloudSet(st, err = ''){ cloud.status = st; cloud.err = err; cloudPaint(); }
+
+/* (ri)legge la configurazione e, se l'accesso è fatto, parte con un giro */
+function cloudStart(){
+  cloudDetach(); clearTimeout(cloudTimer); cloudTimer = null;
+  cloud.cfg = null; cloud.api = null; cloudUrls = new Map();
+  const c = cloudLoadCfg();
+  if (!c || !window.Supa || !window.QSync){ cloudSet('off'); return Promise.resolve(null); }
+  cloud.cfg = {url:c.url, key:c.key};
+  cloud.api = Supa.createSupa({url:c.url, key:c.key, session:c.session || null,
+    onSession: s => { cloudSaveCfg({url:c.url, key:c.key, session:s || null}); if (!s){ cloudDetach(); cloudSet('error', 'Sessione scaduta: accedi di nuovo.'); } }});
+  if (!cloud.api.user()){ cloudSet('off'); return Promise.resolve(null); }
+  cloudAttach();
+  return cloudRun();
+}
+/* l'archivio sta per cambiare: il giro in corso (se c'è) non tocca più nulla */
+function cloudDetach(){ cloud.gen++; cloud.sync = null; cloud.state = null; cloud.key = ''; }
+/* stato dell'archivio attivo (nuovo archivio = prima unione) e primo giro */
+function cloudAttach(){
+  cloudDetach();
+  const u = cloud.api && cloud.api.user();
+  if (!u) return;
+  const k = u.id + '.' + archiveKey(), st = syncStateLoad(k);
+  cloud.key = k; cloud.state = st;
+  cloud.sync = QSync.createSync({api:cloud.api, local:cloudLocal(cloud.gen), state:st, save: s => syncStateSave(k, s), newId:uid});
+  cloudSoon(0);
+}
+function cloudSoon(ms){
+  if (!cloud.sync) return;
+  clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudTimer = null; cloudRun(); }, ms);
+}
+/* un giro di sincronizzazione; mai due insieme. force: anche dopo un'unione rifiutata */
+function cloudRun({force = false} = {}){
+  const s = cloud.sync;
+  if (!s) return Promise.resolve(null);
+  if (cloud.running){
+    if (cloud.running.sync === s) return cloud.running;
+    return cloud.running.then(() => cloudRun({force}));      // giro del vecchio archivio: si aspetta
+  }
+  if (cloud.declined === cloud.key && !force) return Promise.resolve(null);
+  clearTimeout(cloudTimer); cloudTimer = null;
+  const key = cloud.key, prev = cloud.status;
+  const p = (async () => {
+    cloudSet('busy');
+    let r;
+    try { r = await s.run(); }
+    catch(e){
+      if (s === cloud.sync) cloudSet(e && e.offline ? 'offline' : 'error', String(e && e.message || e));
+      return {error: String(e && e.message || e)};
+    } finally { cloudAfter(); }
+    if (s !== cloud.sync) return r;
+    if (r.skipped === 'busy'){ cloudSet(prev === 'busy' ? 'ok' : prev, cloud.err); cloudSoon(3000); return r; }   // si riprova tra poco
+    if (r.skipped === 'declined'){ cloud.declined = key; cloudSet('error', 'Unione con il cloud annullata: usa "Sincronizza ora" per riprovare.'); return r; }
+    cloud.declined = null; cloud.last = new Date(); cloudSet('ok');
+    if (r.conflicts.length) status(`Conflitto: la versione dell'altro dispositivo è in "${r.conflicts.join('", "')}".`);
+    else if (r.renamed.length) status(`Nota rinominata in "${r.renamed[0]}" per evitare un titolo doppio.`);
+    if (r.pulled){ markBroken(); updateChrome(); }
+    return r;
+  })();
+  p.sync = s; cloud.running = p;
+  p.then(() => { if (cloud.running === p) cloud.running = null; });
+  return p;
+}
+/* dopo un giro: se le note aperte sono state tolte, se ne apre un'altra */
+function cloudAfter(){
+  if (cur) return;
+  let n = [...db.notes].sort((a, b) => b.modified - a.modified)[0];
+  if (!n){ n = createNote('Nuova nota'); persist(); }
+  openNote(n.id);
+}
+/* immagini nel cloud senza cartella: URL firmato, tenuto 50 minuti */
+async function cloudImageUrl(p){
+  const c = cloudUrls.get(p);
+  if (c && now() - c.t < 50 * 60 * 1000) return c.u;
+  try { const u = await cloud.api.signedUrl(p, 3600); cloudUrls.set(p, {u, t:now()}); return u; } catch(e){ return ''; }
+}
+async function cloudUploadImage(dir, name, file){
+  for (let i = 0; i < 5; i++){
+    const nm = name();
+    let r; try { r = await cloud.api.upload(dir + nm, file, file.type); } catch(e){ return {error:e.message}; }
+    if (r === 'ok'){
+      if (cloud.state){ cloud.state.images = cloud.state.images || {}; cloud.state.images[dir + nm] = true; syncStateSave(cloud.key, cloud.state); }
+      return {name:dir + nm};
+    }
+  }
+  return {error:'nome già usato'};
+}
+/* scrive subito (senza il ritardo di persist) e senza far ripartire un giro */
+async function cloudFlush(){
+  if (backend){ clearTimeout(flushTimer); flushTimer = null; await flushWrites(); } else persistLocal();
+}
+function quietly(fn){ cloudQuiet++; try { return fn(); } finally { cloudQuiet--; } }
+/* riferimenti a un'immagine (percorso completo, es. "Quaderno/allegati/x.png") in tutte le note */
+function rewriteImageRefs(from, to){
+  for (const n of db.notes){
+    const pre = n.nb ? n.nb + '/' : '';
+    if (!from.startsWith(pre) || !to.startsWith(pre)) continue;
+    const a = from.slice(pre.length), b = to.slice(pre.length);
+    const t = document.createElement('template'); t.innerHTML = n.html; let ch = false;
+    t.content.querySelectorAll('img[data-src]').forEach(im => { if (im.getAttribute('data-src') === a){ im.setAttribute('data-src', b); ch = true; } });
+    if (!ch) continue;
+    n.html = t.innerHTML; n._w = true;
+    if (n === cur){
+      editor.querySelectorAll('img[data-src]').forEach(im => { if (im.getAttribute('data-src') === a){ im.setAttribute('data-src', b); im.removeAttribute('src'); } });
+      resolveImages();
+    }
+  }
+}
+/* l'archivio locale visto dal motore di sincronizzazione (sync.js) */
+function cloudLocal(gen){
+  const live = () => gen === cloud.gen;
+  const stale = () => { throw new Error('Archivio cambiato durante la sincronizzazione'); };
+  const memo = new WeakMap();
+  const ser = n => {
+    const k = JSON.stringify([n.id, n.title, n.html, n.num, n.created, n.modified, n.fmExtra, n.nb]);
+    let m = memo.get(n);
+    if (!m || m.k !== k){
+      const t = document.createElement('template'); t.innerHTML = n.html;
+      const pre = n.nb ? n.nb + '/' : '';
+      const images = [...new Set([...t.content.querySelectorAll('img[data-src]')].map(im => im.getAttribute('data-src')).filter(p => p && !/^https?:/i.test(p)).map(p => pre + p))];
+      m = {k, body:serializeNote(n), images}; memo.set(n, m);
+    }
+    return m;
+  };
+  // _cloud: testo e percorso dell'ultima riga applicata; finché la nota non cambia si
+  // usano quelli (la serializzazione locale può differire: fuso orario, nomi di file)
+  const view = n => {
+    const m = ser(n), c = n._cloud, path = n.file || fileNameFor(n);
+    return {id:n.id, title:n.title, nb:n.nb || '', path: c && c.localPath === path ? c.path : path,
+      body: c && c.ser === m.body ? c.body : m.body, created:n.created, modified:n.modified,
+      untouchedSeed: SEED_TITLES.includes(n.title) && n.modified - n.created < 1000, images:m.images};
+  };
+  return {
+    notes: () => live() ? db.notes.map(view) : [],
+    note: id => { const n = live() && byId(id); return n ? view(n) : undefined; },
+    // prima di ogni scrittura: il testo non ancora salvato entra nella nota (conta come modifica locale)
+    busy(){
+      if (!live()) return true;
+      if (cur && (dirty || editTimer)) quietly(flushEdit);
+      return !!(scanning || writing || flushTimer || modalCount > 0);
+    },
+    async apply(row, o = {}){
+      if (!live()) stale();
+      const id = o.id || row.id, nb = safeNb(row.nb || '');
+      const p = mdToNote(row.body, String(row.path || '').split('/').pop() || 'nota.md');
+      const title = o.title || row.title || p.title;
+      let html = p.html;
+      const first = `<div>${esc(p.title)}</div>`;
+      if (title !== p.title && html.startsWith(first)) html = `<div>${esc(title)}</div>` + html.slice(first.length);
+      const created = Date.parse(row.created) || p.created || now(), modified = Date.parse(row.modified) || p.modified || now();
+      let n = byId(id);
+      if (!n){
+        n = {id, title, nb, num:p.num, html, created, modified, fmExtra:p.fmExtra, _w:true};
+        if (!n.num) n.num = nextNum(nb, n);
+        db.notes.push(n);
+      } else Object.assign(n, {title, nb, html, created, modified, fmExtra:p.fmExtra, num:p.num || n.num, _w:true});
+      if (backend){
+        let path = o.title ? fileNameFor(n) : String(row.path || '');
+        const seg = path.split('/');   // solo "Nota.md" o "<quaderno>/Nota.md", nel quaderno della nota
+        const okPath = /\.md$/i.test(path) && seg.length === (nb ? 2 : 1) && (!nb || seg[0] === nb) && seg.every(x => x && !x.startsWith('.') && !/[\\:*?"<>|]/.test(x));
+        if (!okPath || db.notes.some(x => x !== n && x.file && x.file.toLowerCase() === path.toLowerCase())) path = fileNameFor(n);
+        if (n.file && n.file !== path && n.mtime != null && !n._renameFrom) n._renameFrom = n.file;
+        n.file = path;
+        if (nb && !backendDirs.includes(nb)) backendDirs = [...backendDirs, nb];
+      }
+      if (n === cur){   // aperta e senza modifiche (altrimenti il motore fa una copia di conflitto)
+        const st = sheet.scrollTop;
+        editor.innerHTML = sanitize(n.html) || '<div><br></div>';
+        n.html = cleanHTML(); openedTitle = n.title; dirty = false;
+        markBroken(); updateChrome(); resolveImages(); sheet.scrollTop = st;
+        status(`"${n.title}" aggiornata con la versione del cloud.`);
+      }
+      n._cloud = o.title ? null : {ser:serializeNote(n), body:row.body, localPath:n.file || fileNameFor(n), path:row.path};
+      await cloudFlush();   // aggiorna mtime e _text: rescan non la scambia per una modifica esterna
+    },
+    async trash(id){
+      if (!live()) stale();
+      const done = quietly(() => removeNote(id, true));
+      await done; await cloudFlush();
+    },
+    notebooks: () => live() ? notebooks().filter(Boolean) : [],
+    async addNotebook(name){
+      if (!live() || safeNb(name) !== name) return;
+      if (backend){
+        const r = await call(() => backend.mkdir(name));
+        if (r.error) return status('Impossibile creare il quaderno "' + name + '": ' + r.error);
+        if (!backendDirs.includes(name)) backendDirs = [...backendDirs, name];
+      } else { db.settings.notebooks = [...new Set([...(db.settings.notebooks || []), name])]; saveSettings(); }
+      updateChrome();
+    },
+    async removeNotebook(name){
+      if (!live() || !name || db.notes.some(n => (n.nb || '') === name)) return;
+      if (backend){
+        const r = await call(() => backend.trashDir(name));
+        if (r.error) return status('Impossibile spostare il quaderno nel cestino: ' + r.error);
+        backendDirs = backendDirs.filter(d => d !== name);
+      } else db.settings.notebooks = (db.settings.notebooks || []).filter(x => x !== name);
+      if (db.settings.lastNb === name) db.settings.lastNb = '';
+      saveSettings(); updateChrome();
+    },
+    titleTaken: (t, exceptId) => !!findByTitle(t, exceptId),
+    async hasImage(p){
+      if (!live() || !backend || !backend.hasBin) return false;
+      try { return !!(await backend.hasBin(p)); } catch(e){ return false; }
+    },
+    async readImage(p){
+      const b = await backend.readBin(p);
+      return b.type ? b : new Blob([b], {type:imgMime(p)});
+    },
+    async writeImage(p, blob){
+      if (!live() || !backend) return false;   // senza cartella: URL firmati
+      const r = await call(() => backend.writeBin(p, blob));
+      if (r.error){ status('Impossibile salvare l\'immagine: ' + r.error); return true; }
+      if (r.name && r.name !== p){ quietly(() => rewriteImageRefs(p, r.name)); await cloudFlush(); }
+      else if (cur) resolveImages();
+      return true;
+    },
+    async renameImage(from, to){
+      if (!live()) stale();
+      if (backend && backend.renameBin){
+        const r = await call(() => backend.renameBin(from, to));
+        if (r.error) throw new Error('Impossibile rinominare l\'immagine: ' + r.error);
+      }
+      quietly(() => rewriteImageRefs(from, to));
+      await cloudFlush();
+    },
+    confirmMerge: async ({incoming, outgoing}) => (await msgBox('Cloud',
+      `Nel cloud ci sono ${incoming.length} note che qui non ci sono, e qui ci sono ${outgoing.length} note che nel cloud non ci sono.\nVuoi unirle?`,
+      {icon:'q', buttons:['Unisci', 'Annulla']})) === 'Unisci'
+  };
+}
+setInterval(() => { if (!document.hidden) cloudRun(); }, 60000);
+addEventListener('online', () => cloudRun());
+addEventListener('focus', () => cloudSoon(1000));
+
 /* ================= avvio ================= */
 async function firstRunFolder(){
   const def = qapi.defaultFolder();
@@ -2433,7 +2743,8 @@ try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch(e
 buildMenubar(); buildToolbar(); applyTheme(); applyPaper(); updateChrome(); updateFolderPanel();
 $('#st-folder').addEventListener('dblclick', () => backend ? openFolder() : chooseFolder());
 window.__quaderno = {db: () => db, get backend(){ return backend; }, get cur(){ return cur; }, notebooks, moveNote, renameNotebook, deleteNotebook, autolink, followLink, rescan, flushWrites, serializeNote, mdToNote, useFolder, fsaBackend,
-  ready: (isEl ? startElectron() : startBrowser()).catch(e => msgBox('Errore', String(e && e.stack || e), {icon:'x'}))};
+  openNote, insertImages, cloud, cloudStart, cloudRun, archiveKey,
+  ready: (isEl ? startElectron() : startBrowser()).then(() => { cloudStart(); }).catch(e => msgBox('Errore', String(e && e.stack || e), {icon:'x'}))};
 })();
 </script>
 </body>
