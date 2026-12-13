@@ -13,41 +13,41 @@ declare r jsonb; r1_updated timestamptz; r2_updated timestamptz;
 begin
   -- nuova
   r := quaderno.push_note('n1', 0, 'Quaderno/uno.md', 'Quaderno', 'Uno', 'corpo', now(), now(), false);
-  assert (r->>'ok')::boolean, 'push nuova: ok atteso: ' || r;
-  assert (r->'row'->>'rev')::bigint = 1, 'push nuova: rev=1 atteso: ' || r;
+  assert (r->>'ok')::boolean, 'push nuova: ok atteso: ' || r::text;
+  assert (r->'row'->>'rev')::bigint = 1, 'push nuova: rev=1 atteso: ' || r::text;
   assert r->'row'->>'user_id' = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'user_id deve essere auth.uid()';
   r1_updated := (r->'row'->>'updated_at')::timestamptz;
 
   -- aggiornamento con base 1
   r := quaderno.push_note('n1', 1, 'Quaderno/uno.md', 'Quaderno', 'Uno', 'corpo 2', now(), now(), false);
-  assert (r->>'ok')::boolean, 'push base 1: ok atteso: ' || r;
-  assert (r->'row'->>'rev')::bigint = 2, 'push base 1: rev=2 atteso: ' || r;
+  assert (r->>'ok')::boolean, 'push base 1: ok atteso: ' || r::text;
+  assert (r->'row'->>'rev')::bigint = 2, 'push base 1: rev=2 atteso: ' || r::text;
   assert r->'row'->>'body' = 'corpo 2', 'body aggiornato';
   r2_updated := (r->'row'->>'updated_at')::timestamptz;
   assert r2_updated > r1_updated, 'updated_at deve crescere';
 
   -- base 1 di nuovo: conflitto con la riga attuale
   r := quaderno.push_note('n1', 1, 'Quaderno/uno.md', 'Quaderno', 'Uno', 'altro', now(), now(), false);
-  assert (r->>'conflict')::boolean, 'conflitto atteso: ' || r;
+  assert (r->>'conflict')::boolean, 'conflitto atteso: ' || r::text;
   assert r->>'ok' is null, 'in conflitto non c''è ok';
-  assert (r->'row'->>'rev')::bigint = 2, 'conflitto: row.rev=2 atteso: ' || r;
+  assert (r->'row'->>'rev')::bigint = 2, 'conflitto: row.rev=2 atteso: ' || r::text;
   assert r->'row'->>'body' = 'corpo 2', 'il conflitto non modifica la riga';
 
   -- base 0 su id esistente: conflitto
   r := quaderno.push_note('n1', 0, 'x.md', 'Q', 'T', 'b', now(), now(), false);
-  assert (r->>'conflict')::boolean, 'base 0 su esistente: conflitto atteso: ' || r;
+  assert (r->>'conflict')::boolean, 'base 0 su esistente: conflitto atteso: ' || r::text;
   assert (r->'row'->>'rev')::bigint = 2, 'base 0 su esistente: row attuale';
 
   -- base > 0 su id assente: conflitto con row null
   r := quaderno.push_note('nx', 3, 'x.md', 'Q', 'T', 'b', now(), now(), false);
-  assert (r->>'conflict')::boolean, 'base>0 su assente: conflitto atteso: ' || r;
-  assert r->'row' = 'null'::jsonb, 'base>0 su assente: row null atteso: ' || r;
+  assert (r->>'conflict')::boolean, 'base>0 su assente: conflitto atteso: ' || r::text;
+  assert r->'row' = 'null'::jsonb, 'base>0 su assente: row null atteso: ' || r::text;
   assert not exists (select 1 from quaderno.notes where id = 'nx'), 'nessuna riga creata';
 
   -- lapide: deleted=true con base corretta
   r := quaderno.push_note('n1', 2, 'Quaderno/uno.md', 'Quaderno', 'Uno', 'corpo 2', now(), now(), true);
   assert (r->>'ok')::boolean and (r->'row'->>'deleted')::boolean and (r->'row'->>'rev')::bigint = 3,
-    'lapide: ' || r;
+    'lapide: ' || r::text;
 
   -- quaderni: updated_at valorizzato dal trigger
   insert into quaderno.notebooks (name) values ('Lavoro');
@@ -62,7 +62,7 @@ begin
   assert (select count(*) from quaderno.notes) = 0, 'B non deve vedere le note di A';
   assert (select count(*) from quaderno.notebooks) = 0, 'B non deve vedere i quaderni di A';
   r := quaderno.push_note('n1', 0, 'b.md', 'Q', 'Di B', 'b', now(), now(), false);
-  assert (r->>'ok')::boolean and (r->'row'->>'rev')::bigint = 1, 'B crea la sua riga: ' || r;
+  assert (r->>'ok')::boolean and (r->'row'->>'rev')::bigint = 1, 'B crea la sua riga: ' || r::text;
   assert r->'row'->>'user_id' = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'riga di B è di B';
   assert (select count(*) from quaderno.notes) = 1, 'B vede solo la sua';
   -- B non può scrivere una riga a nome di A
@@ -151,7 +151,7 @@ do $$
 declare r jsonb;
 begin
   r := quaderno.push_note('n1', 3, 'Quaderno/uno.md', 'Quaderno', 'Uno', 'dopo rerun', now(), now(), false);
-  assert (r->>'ok')::boolean and (r->'row'->>'rev')::bigint = 4, 'push dopo rerun: ' || r;
+  assert (r->>'ok')::boolean and (r->'row'->>'rev')::bigint = 4, 'push dopo rerun: ' || r::text;
   assert quaderno.storage_usage() = 350, 'usage dopo rerun';
 end $$;
 reset role;
