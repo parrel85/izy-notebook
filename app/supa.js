@@ -1,8 +1,13 @@
 'use strict';
 // Client Supabase minimale (Auth, PostgREST, Storage) basato su fetch.
 // Nessuna dipendenza: gira nel browser (window.Supa) e in Node (require).
+// Indirizzo del progetto: si tollera quello copiato con /rest/v1/ (o /auth/v1, /storage/v1) in fondo.
+function normUrl(u) {
+  return String(u || '').trim().replace(/\/+$/, '').replace(/\/(rest|auth|storage)\/v1$/i, '');
+}
+
 function createSupa(cfg) {
-  const base = String(cfg.url || '').replace(/\/+$/, '');
+  const base = normUrl(cfg.url);
   const key = cfg.key;
   const doFetch = cfg.fetch || ((...a) => globalThis.fetch(...a));
   const onSession = cfg.onSession || (() => {});
@@ -219,4 +224,4 @@ function createSupa(cfg) {
     },
   };
 }
-if (typeof module !== 'undefined') module.exports = { createSupa }; else window.Supa = { createSupa };
+if (typeof module !== 'undefined') module.exports = { createSupa, normUrl }; else window.Supa = { createSupa, normUrl };

@@ -27,6 +27,17 @@ test('signIn giusto restituisce utente', async () => {
   } finally { await srv.stop(); }
 });
 
+test('indirizzo incollato con /rest/v1/ in fondo: funziona lo stesso', async () => {
+  const srv = await fake.start({ users: USERS });
+  try {
+    for (const tail of ['/rest/v1/', '/rest/v1', '/auth/v1/', '/storage/v1', '/']) {
+      const supa = createSupa({ url: srv.url + tail, key: srv.key });
+      const u = await supa.signIn('g@example.test', 'segreta');
+      assert.equal(u.email, 'g@example.test', tail);
+    }
+  } finally { await srv.stop(); }
+});
+
 test('signIn sbagliato rifiuta in italiano', async () => {
   const { srv, supa } = await setup();
   try {

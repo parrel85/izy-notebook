@@ -2850,7 +2850,7 @@ function showCloudDialog(){
   cloudDlg = {refresh};
   async function doSignIn(){
     if (busy) return;
-    const url = iUrl.value.trim().replace(/\/+$/, ''), key = iKey.value.trim(), email = iMail.value.trim(), pw = iPw.value;
+    const url = Supa.normUrl(iUrl.value), key = iKey.value.trim(), email = iMail.value.trim(), pw = iPw.value;
     lErr.textContent = '';
     if (!url || !key || !email || !pw){ lErr.textContent = 'Compila indirizzo, chiave, email e password.'; (!url ? iUrl : !key ? iKey : !email ? iMail : iPw).focus(); return; }
     busy = true; btn.in.disabled = true;
