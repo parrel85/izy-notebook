@@ -186,6 +186,27 @@ function start(opts) {
       return send(res, 200, { signedURL: '/object/sign/quaderno/' + m[1] + '?token=' + token });
     }
 
+    // Elenco oggetti (come Supabase reale): solo il primo livello sotto `prefix`;
+    // le "cartelle" hanno id e metadata null. Vale la RLS: solo gli oggetti dell'utente.
+    if ((m = /^\/storage\/v1\/object\/list\/([^/]+)$/.exec(p)) && req.method === 'POST') {
+      if (m[1] !== 'quaderno') return send(res, 200, []);
+      const b = JSON.parse((await readBody(req)).toString() || '{}');
+      const prefix = b.prefix ? String(b.prefix).replace(/\/+$/, '') + '/' : '';
+      const seen = new Map();
+      for (const [k, o] of Object.entries(state.objects)) {
+        if (!k.startsWith(uid + '/') || !k.startsWith(prefix)) continue;
+        const rest = k.slice(prefix.length);
+        if (!rest) continue;
+        const i = rest.indexOf('/');
+        if (i < 0) seen.set(rest, { name: rest, id: crypto.randomUUID(), updated_at: null, created_at: null, last_accessed_at: null, metadata: { size: o.data.length, mimetype: o.type } });
+        else if (!seen.has(rest.slice(0, i))) seen.set(rest.slice(0, i), { name: rest.slice(0, i), id: null, updated_at: null, created_at: null, last_accessed_at: null, metadata: null });
+      }
+      let rows = [...seen.values()].sort((a, b2) => (a.name < b2.name ? -1 : a.name > b2.name ? 1 : 0));
+      const off = Number(b.offset || 0);
+      rows = rows.slice(off, b.limit ? off + Number(b.limit) : undefined);
+      return send(res, 200, rows);
+    }
+
     return send(res, 404, { message: 'not found: ' + req.method + ' ' + p });
   }
 
