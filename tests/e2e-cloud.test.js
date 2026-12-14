@@ -398,3 +398,156 @@ test('messaggi di stato: conflitto e rinomina con il testo esatto', async () => 
     await A.device.context.close(); await B.device.context.close();
   } finally { await fake.stop(); }
 });
+
+// Fusi orari diversi: isoLocal scrive creata/modificata diverse, la nota scaricata non
+// coincide con la riga; dopo il ricaricamento (senza _cloud in memoria) resta intatta.
+test('fusi orari diversi: dopo il ricaricamento una nota intatta non diventa conflitto né viene ricaricata', async () => {
+  const fake = await startFake();
+  try {
+    const A = await openDevice(browser, fake, { timezoneId: 'Europe/Rome' });
+    await syncNow(A);
+    const B = await openDevice(browser, fake, { timezoneId: 'America/New_York' });
+    await syncNow(B);
+    await typeNote(A, 'Spesa', 'latte e pane');
+    await syncNow(A); await syncNow(B);
+    const rev = rows(fake).find(r => r.title === 'Spesa').rev;
+    await B.reload();
+    await B.evaluate(() => window.__quaderno.ready);
+    assert.equal(await B.evaluate(() => window.__quaderno.cloud.sync.pending()), 0, 'niente da inviare dopo il ricaricamento');
+    const r0 = await syncNow(B);
+    assert.equal(r0.pushed, 0);
+    assert.equal(rows(fake).find(r => r.title === 'Spesa').rev, rev, 'B non ricarica la nota');
+    await openByTitle(A, 'Spesa');
+    await typeAtEnd(A, ' e uova');
+    await syncNow(A);
+    const r = await syncNow(B);
+    assert.deepEqual(r.conflicts, []);
+    const tb = await titles(B);
+    assert.ok(!tb.some(t => /conflitto/.test(t)), 'nessuna copia di conflitto: ' + tb.join(', '));
+    await openByTitle(B, 'Spesa');
+    assert.match(await editorText(B), /latte e pane e uova/);
+    noErrors(A, B);
+    await A.device.context.close(); await B.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+async function insertPng(P) {
+  await P.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 8; c.height = 6;
+    const g = c.getContext('2d'); g.fillStyle = '#c00'; g.fillRect(0, 0, 8, 6);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    await window.__quaderno.insertImages([new File([blob], 'foto.png', { type: 'image/png' })]);
+  });
+  return P.evaluate(() => document.querySelector('#editor img').getAttribute('data-src'));
+}
+const imgShown = P => P.waitForFunction(() => { const im = document.querySelector('#editor img'); return im && im.complete && im.naturalWidth > 0; });
+const objKeys = fake => Object.keys(fake.state.objects);
+
+test('web senza cartella: spostare una nota con immagine nel cloud copia l\'immagine nel nuovo quaderno', async () => {
+  const fake = await startFake();
+  try {
+    const A = await openDevice(browser, fake);
+    await syncNow(A);
+    await typeNote(A, 'Foto', 'guarda ');
+    const src = await insertPng(A);
+    await syncNow(A);
+    assert.ok(objKeys(fake).some(k => k.endsWith('/' + src)));
+    await A.evaluate(async () => { const q = window.__quaderno; await q.moveNote(q.db().notes.find(n => n.title === 'Foto'), 'Fisica'); });
+    assert.ok(objKeys(fake).some(k => k.endsWith('/Fisica/' + src)), 'immagine copiata in Fisica/: ' + objKeys(fake).join(', '));
+    await syncNow(A);
+    await openByTitle(A, 'Foto');
+    await imgShown(A);
+    const B = await openDevice(browser, fake, { folder: 'mem' });
+    await syncNow(B);
+    assert.ok(await B.evaluate(s => window.__mem.bins.has('Fisica/' + s), src), 'B scarica l\'immagine nel nuovo quaderno');
+    noErrors(A, B);
+    await A.device.context.close(); await B.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+test('web senza cartella: rinominare un quaderno copia le immagini delle sue note', async () => {
+  const fake = await startFake();
+  try {
+    const A = await openDevice(browser, fake);
+    await syncNow(A);
+    await typeNote(A, 'Foto', 'guarda ');
+    await A.evaluate(async () => { const q = window.__quaderno; await q.moveNote(q.cur, 'Fisica'); });
+    const src = await insertPng(A);
+    await syncNow(A);
+    assert.ok(objKeys(fake).some(k => k.endsWith('/Fisica/' + src)));
+    const done = A.evaluate(() => window.__quaderno.renameNotebook('Fisica'));
+    const inp = A.locator('.dlg input[type=text]');
+    await inp.fill('Chimica');
+    await inp.press('Enter');
+    await done;
+    assert.ok(objKeys(fake).some(k => k.endsWith('/Chimica/' + src)), 'immagine copiata in Chimica/: ' + objKeys(fake).join(', '));
+    await syncNow(A);
+    await openByTitle(A, 'Foto');
+    await imgShown(A);
+    const B = await openDevice(browser, fake, { folder: 'mem' });
+    await syncNow(B);
+    assert.ok(await B.evaluate(s => window.__mem.bins.has('Chimica/' + s), src));
+    noErrors(A, B);
+    await A.device.context.close(); await B.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+test('indicatore: con una finestra modale aperta non lampeggia "In corso…"', async () => {
+  const fake = await startFake();
+  try {
+    const P = await openDevice(browser, fake);
+    await syncNow(P);
+    await P.waitForFunction(() => /Sincronizzato/.test(document.querySelector('#st-cloud').textContent));
+    P.evaluate(() => window.__quaderno.renameNotebook('Qualsiasi')).catch(() => {});   // finestra modale
+    await P.locator('.dlg input[type=text]').waitFor();
+    const seen = await P.evaluate(async () => {
+      const el = document.querySelector('#st-cloud'), out = [];
+      const mo = new MutationObserver(() => out.push(el.textContent));
+      mo.observe(el, { childList: true, characterData: true, subtree: true });
+      for (let i = 0; i < 3; i++) await window.__quaderno.cloudRun({ force: true });
+      await new Promise(r => setTimeout(r, 50));
+      mo.disconnect();
+      return out;
+    });
+    assert.ok(!seen.some(t => /In corso/.test(t)), 'visto: ' + seen.join(' | '));
+    await P.keyboard.press('Escape');
+    noErrors(P);
+    await P.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+test('quaderno eliminato su A: su B con la cartella resta se contiene ancora immagini, e non torna nel cloud', async () => {
+  const fake = await startFake();
+  try {
+    const A = await openDevice(browser, fake);
+    await syncNow(A);
+    await typeNote(A, 'Foto', 'guarda ');
+    await A.evaluate(async () => { const q = window.__quaderno; await q.moveNote(q.cur, 'Fisica'); });
+    const src = await insertPng(A);
+    await typeNote(A, 'Vuoto', 'niente');
+    await A.evaluate(async () => { const q = window.__quaderno; await q.moveNote(q.cur, 'Vuoto2'); });
+    await syncNow(A);
+    const B = await openDevice(browser, fake, { folder: 'mem' });
+    await syncNow(B);
+    assert.ok(await B.evaluate(s => window.__mem.bins.has('Fisica/' + s), src));
+    // su A: le note escono dai quaderni, poi i quaderni si eliminano
+    for (const nb of ['Fisica', 'Vuoto2']) {
+      const done = A.evaluate(nb => window.__quaderno.deleteNotebook(nb), nb);
+      await A.locator('.dlg button:has-text("OK")').click();
+      await done;
+    }
+    await syncNow(A);
+    await syncNow(B);
+    await syncNow(B);
+    const st = await B.evaluate(() => ({ nbs: window.__quaderno.notebooks(), bins: [...window.__mem.bins.keys()] }));
+    assert.ok(st.bins.includes('Fisica/' + src), 'immagine vecchia ancora nella cartella');
+    assert.ok(st.bins.includes(src), 'immagine nel quaderno Generale');
+    assert.ok(st.nbs.includes('Fisica'), 'la cartella Fisica resta');
+    assert.ok(!st.nbs.includes('Vuoto2'), 'la cartella vuota va nel cestino');
+    const nbRow = name => Object.values(fake.state.notebooks).find(r => r.name === name);
+    assert.equal(nbRow('Fisica').deleted, true, 'Fisica non torna nel cloud');
+    assert.equal(nbRow('Vuoto2').deleted, true);
+    noErrors(A, B);
+    await A.device.context.close(); await B.device.context.close();
+  } finally { await fake.stop(); }
+});

@@ -46,6 +46,7 @@ function memInit() {
         for (const [n, x] of [...bins]) if (dirOf(n) === a) { bins.delete(n); bins.set(b + n.slice(a.length), x); }
         dirs.delete(a); dirs.add(b); return { ok: true };
       },
+      async dirEmpty(d) { return { ok: true, empty: ![...md.keys(), ...bins.keys()].some(n => dirOf(n) === d) }; },
       async trashDir(d) {
         for (const [n, f] of [...md]) if (dirOf(n) === d) { trash.push([n, f.text]); md.delete(n); }
         dirs.delete(d); return { ok: true };
@@ -81,7 +82,7 @@ async function login(fake, i) {
 // fake: {url, key, users:[{email,password}]} (il chiamante aggiunge users all'oggetto di start()).
 async function openDevice(browser, fake, opts) {
   opts = Object.assign({ loggedIn: true, folder: false }, opts || {});
-  const context = await browser.newContext();
+  const context = await browser.newContext(opts.timezoneId ? { timezoneId: opts.timezoneId } : {});
   const page = await context.newPage();
   page.errors = [];
   page.requests = [];

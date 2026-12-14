@@ -96,6 +96,14 @@ const ops = {
     if (pa.toLowerCase() !== pb.toLowerCase() && fs.existsSync(pb)) return { error: 'esiste già un quaderno ' + b };
     fs.renameSync(pa, pb); return { ok: true };
   },
+  // vuota, o con la sola "allegati" vuota (i file nascosti non contano)
+  dirEmpty: (f, d) => {
+    const p = rel(f, d, 'dir');
+    if (!fs.existsSync(p)) return { ok: true, empty: true };
+    const ls = q => fs.readdirSync(q).filter(n => !n.startsWith('.'));
+    const empty = ls(p).every(n => n.toLowerCase() === 'allegati' && fs.statSync(path.join(p, n)).isDirectory() && !ls(path.join(p, n)).length);
+    return { ok: true, empty };
+  },
   trashDir: (f, d) => { const p = rel(f, d, 'dir'); if (fs.existsSync(p)) toTrash(f, p, ''); return { ok: true }; },
   // immagini: restituisce il percorso finale (con un numero se il nome era già usato)
   writeBin: (f, r, bytes) => {

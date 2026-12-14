@@ -69,7 +69,7 @@ C'è anche la **[versione browser](https://parrel85.github.io/izy-notebook/)**, 
 Con *File → Cloud…* Quaderno può sincronizzare note, quaderni e immagini tra desktop e browser:
 - serve un **tuo progetto Supabase** (gratuito): lo schema da eseguire è in [`supabase/quaderno.sql`](supabase/quaderno.sql);
 - la sincronizzazione è nota per nota; se la stessa nota cambia in due posti, nasce una copia "(conflitto data)" e nulla va perso;
-- la password non viene salvata, il token sul desktop è cifrato;
+- la password non viene salvata; sul desktop il token è cifrato quando il sistema lo permette (altrimenti è salvato in chiaro nella cartella dei dati dell'app);
 - **senza configurazione non cambia nulla**: l'app non fa nessuna richiesta di rete.
 
 ## La cartella di lavoro

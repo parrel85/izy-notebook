@@ -905,7 +905,7 @@ function elBackend(folder){            // app desktop: il file system lo gestisc
   return {kind:'el', label:folder, folder,
     loadAll: () => f('loadAll'), list: () => f('list'), read: n => f('read', n),
     write: (n, t, e) => f('write', n, t, e), rename: (a, b) => f('rename', a, b), trash: n => f('trash', n),
-    mkdir: d => f('mkdir', d), renameDir: (a, b) => f('renameDir', a, b), trashDir: d => f('trashDir', d),
+    mkdir: d => f('mkdir', d), renameDir: (a, b) => f('renameDir', a, b), trashDir: d => f('trashDir', d), dirEmpty: d => f('dirEmpty', d),
     writeBin: async (r, blob) => f('writeBin', r, new Uint8Array(await blob.arrayBuffer())),
     copyBin: (a, b) => f('copyBin', a, b),
     hasBin: r => !!f('hasBin', r).exists,
@@ -971,6 +971,15 @@ function fsaBackend(root){             // Chrome / Edge: File System Access API
       const src = await root.getDirectoryHandle(a), dst = await root.getDirectoryHandle(b, {create:true});
       await copyTree(src, dst); await root.removeEntry(a, {recursive:true});
       return {ok:true};
+    },
+    async dirEmpty(d){   // vuota, o con la sola "allegati" vuota (i file nascosti non contano)
+      let src; try { src = await root.getDirectoryHandle(d); } catch(e){ return {ok:true, empty:true}; }
+      for await (const [n, hd] of src.entries()){
+        if (n.startsWith('.')) continue;
+        if (hd.kind !== 'directory' || n.toLowerCase() !== 'allegati') return {ok:true, empty:false};
+        for await (const [n2] of hd.entries()) if (!n2.startsWith('.')) return {ok:true, empty:false};
+      }
+      return {ok:true, empty:true};
     },
     async trashDir(d){
       const src = await root.getDirectoryHandle(d), dst = await dirOf(['_cestino', d + ' ' + isoLocal(now()).replace(/:/g, '-')], true);
@@ -1459,6 +1468,7 @@ async function newNotebook(){
 }
 async function moveNote(n, nb){
   if (!n || (n.nb || '') === nb) return;
+  let warn = '';
   if (n === cur) flushEdit();
   if (backend){
     await flushWrites();
@@ -1471,10 +1481,14 @@ async function moveNote(n, nb){
     const old = n.file; n.nb = nb; n.num = nextNum(nb, n); n.file = fileNameFor(n);
     if (old && n.mtime != null && !n._renameFrom) n._renameFrom = old;
     n._w = true; await flushWrites();
-  } else { n.nb = nb; n.num = nextNum(nb, n); n._w = true; persist(); }
+  } else {
+    const bad = await cloudCopyImages(n.html, n.nb ? n.nb + '/' : '', nb ? nb + '/' : '');   // web con il cloud: le immagini sono nel bucket
+    n.nb = nb; n.num = nextNum(nb, n); n._w = true; persist();
+    if (bad) warn = `${bad} immagini non copiate nel cloud: riprova a spostare la nota quando sei in linea.`;
+  }
   if (n === cur){ db.settings.lastNb = nb; saveSettings(); resolveImages(); }
   cloudSoon(3000);
-  updateChrome(); status(`"${n.title}" spostata nel quaderno ${nbName(nb)}.`);
+  updateChrome(); status(warn || `"${n.title}" spostata nel quaderno ${nbName(nb)}.`);
 }
 function chooseNotebook(title, current){
   let lb;
@@ -1505,20 +1519,24 @@ async function renameNotebook(nb){
   if (!nn || nn === nb) return;
   if (notebooks().some(x => x !== nb && x.toLowerCase() === nn.toLowerCase())) return msgBox('Rinomina quaderno', `Esiste già un quaderno "${nn}".`, {icon:'w'});
   commit(); await flushWrites();
+  let warn = '';
   if (backend){
     const r = await call(() => backend.renameDir(nb, nn));
     if (r.error) return msgBox('Rinomina quaderno', 'Impossibile rinominare la cartella:\n' + r.error, {icon:'x'});
     backendDirs = backendDirs.map(x => x === nb ? nn : x);
     for (const n of db.notes) if (n.nb === nb){ n.nb = nn; n.file = nn + '/' + n.file.split('/').pop(); }
   } else {
+    let bad = 0;   // web con il cloud: le immagini delle note vanno copiate nel bucket, prima
+    for (const n of db.notes) if (n.nb === nb) bad += await cloudCopyImages(n.html, nb + '/', nn + '/');
     db.settings.notebooks = (db.settings.notebooks || []).map(x => x === nb ? nn : x);
     for (const n of db.notes) if (n.nb === nb){ n.nb = nn; n._w = true; }
     persist();
+    if (bad) warn = `${bad} immagini non copiate nel cloud.`;
   }
   if (db.settings.lastNb === nb) db.settings.lastNb = nn;
   if (cloud.sync) cloud.sync.markNotebookDeleted(nb);   // nel cloud: eliminazione più creazione
   cloudSoon(3000);
-  saveSettings(); updateChrome(); status(`Quaderno "${nb}" rinominato in "${nn}".`);
+  saveSettings(); updateChrome(); status(`Quaderno "${nb}" rinominato in "${nn}".` + (warn ? ' ' + warn : ''));
 }
 async function deleteNotebook(nb){
   if (!nb) return;
@@ -2504,7 +2522,8 @@ function cloudAttach(){
   if (!u) return;
   const k = u.id + '.' + archiveKey(), st = syncStateLoad(k);
   cloud.key = k; cloud.state = st;
-  cloud.sync = QSync.createSync({api:cloud.api, local:cloudLocal(cloud.gen), state:st, save: s => syncStateSave(k, s), newId:uid});
+  const sync = cloud.sync = QSync.createSync({api:cloud.api, local:cloudLocal(cloud.gen), state:st, save: s => syncStateSave(k, s), newId:uid,
+    onStart: () => { if (cloud.sync === sync) cloudSet('busy'); }});   // "In corso…" solo se il giro parte davvero
   cloudSoon(0);
 }
 function cloudSoon(ms){
@@ -2523,16 +2542,15 @@ function cloudRun({force = false} = {}){
   clearTimeout(cloudTimer); cloudTimer = null;
   const key = cloud.key, prev = cloud.status;
   const p = (async () => {
-    cloudSet('busy');
     let r;
     try { r = await s.run(); }
     catch(e){
-      if (e && e.cloudBusy && s === cloud.sync){ cloudSet(prev === 'busy' ? 'ok' : prev, cloud.err); cloudSoon(3000); return {pulled:0, pushed:0, conflicts:[], renamed:[], skipped:'busy'}; }
+      if (e && e.cloudBusy && s === cloud.sync){ if (cloud.status === 'busy') cloudSet(prev === 'busy' ? 'ok' : prev, cloud.err); cloudSoon(3000); return {pulled:0, pushed:0, conflicts:[], renamed:[], skipped:'busy'}; }
       if (s === cloud.sync) cloudSet(e && e.offline ? 'offline' : 'error', String(e && e.message || e));
       return {error: String(e && e.message || e)};
     } finally { cloudAfter(); }
     if (s !== cloud.sync) return r;
-    if (r.skipped === 'busy'){ cloudSet(prev === 'busy' ? 'ok' : prev, cloud.err); cloudSoon(3000); return r; }   // si riprova tra poco
+    if (r.skipped === 'busy'){ if (cloud.status === 'busy') cloudSet(prev === 'busy' ? 'ok' : prev, cloud.err); cloudSoon(3000); return r; }   // si riprova tra poco
     if (r.skipped === 'declined'){ cloud.declined = key; cloudSet('error', 'Unione con il cloud annullata: usa "Sincronizza ora" per riprovare.'); return r; }
     cloud.declined = null; cloud.last = new Date(); cloudSet('ok');
     if (r.conflicts.length){
@@ -2569,6 +2587,27 @@ async function cloudUploadImage(dir, name, file){
     }
   }
   return {error:'nome già usato'};
+}
+/* web senza cartella: i riferimenti alle immagini sono relativi al quaderno, quindi
+   spostando una nota (o rinominando il quaderno) le immagini si copiano nel bucket
+   da from+p a to+p, come copyBin sul disco. Restituisce quante non sono state copiate. */
+async function cloudCopyImages(html, from, to){
+  const api = cloud.api, st = cloud.state, key = cloud.key;
+  if (backend || !cloud.sync || !api || !api.user()) return 0;
+  const t = document.createElement('template'); t.innerHTML = html;
+  const list = new Set([...t.content.querySelectorAll('img[data-src]')].map(im => im.getAttribute('data-src')).filter(p => p && !/^https?:/i.test(p)));
+  let bad = 0;
+  for (const p of list){
+    try { await api.copy(from + p, to + p); }
+    catch(e){
+      const gone = e && (e.status === 404 || (e.body && typeof e.body === 'object' && String(e.body.statusCode) === '404'));
+      if (!gone) bad++;   // immagine mai arrivata nel bucket: non c'è niente da copiare
+      continue;
+    }
+    if (st){ st.images = st.images || {}; st.images[to + p] = true; }
+  }
+  if (st && list.size && key === cloud.key) syncStateSave(key, st);
+  return bad;
 }
 /* scrive subito (senza il ritardo di persist) e senza far ripartire un giro */
 async function cloudFlush(){
@@ -2607,12 +2646,12 @@ function cloudLocal(gen){
     }
     return m;
   };
-  // _cloud: testo e percorso dell'ultima riga applicata; finché la nota non cambia si
-  // usano quelli (la serializzazione locale può differire: fuso orario, nomi di file)
+  // la serializzazione locale può differire dalla riga applicata (fuso orario, nomi di
+  // file): il motore ricorda l'impronta locale di quella versione (lhash nello stato)
   const view = n => {
-    const m = ser(n), c = n._cloud, path = n.file || fileNameFor(n);
-    return {id:n.id, title:n.title, nb:n.nb || '', path: c && c.localPath === path ? c.path : path,
-      body: c && c.ser === m.body ? c.body : m.body, created:n.created, modified:n.modified,
+    const m = ser(n);
+    return {id:n.id, title:n.title, nb:n.nb || '', path:n.file || fileNameFor(n),
+      body:m.body, created:n.created, modified:n.modified,
       untouchedSeed: SEED_TITLES.includes(n.title) && n.modified - n.created < 1000, images:m.images};
   };
   // il testo non ancora salvato della nota aperta entra nella nota: conta come modifica locale
@@ -2672,7 +2711,6 @@ function cloudLocal(gen){
         markBroken(); updateChrome(); resolveImages(); sheet.scrollTop = st;
         status(`"${n.title}" aggiornata con la versione del cloud.`);
       }
-      n._cloud = o.title ? null : {ser:serializeNote(n), body:row.body, localPath:n.file || fileNameFor(n), path:row.path};
       await cloudFlush();   // aggiorna mtime e _text: rescan non la scambia per una modifica esterna
     },
     async trash(id){
@@ -2693,6 +2731,9 @@ function cloudLocal(gen){
     async removeNotebook(name){
       if (!live() || !name || db.notes.some(n => (n.nb || '') === name)) return;
       if (backend){
+        // la cartella va nel _cestino solo se è vuota (al più "allegati" vuota): altrimenti resta
+        const e = backend.dirEmpty ? await call(() => backend.dirEmpty(name)) : {error:'non disponibile'};
+        if (e.error || !e.empty){ status(`Il quaderno "${name}" è stato eliminato su un altro dispositivo; qui la cartella resta perché contiene altri file.`); return false; }
         const r = await call(() => backend.trashDir(name));
         if (r.error) return status('Impossibile spostare il quaderno nel cestino: ' + r.error);
         backendDirs = backendDirs.filter(d => d !== name);

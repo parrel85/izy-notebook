@@ -5,7 +5,7 @@
 - La sincronizzazione avviene nota per nota. Se la stessa nota cambia in due posti, la versione remota diventa una copia "(conflitto data)": nessun testo va perso.
 - Le eliminazioni si propagano solo dal **Quaderno**, non dalle cartelle modificate da fuori.
 - Le immagini si sincronizzano anche sul web.
-- Sul desktop il token di accesso è cifrato; la password non viene mai salvata.
+- Sul desktop il token di accesso è cifrato quando il sistema lo permette (altrimenti resta in chiaro nella cartella dei dati dell'app); la password non viene mai salvata.
 - I nomi delle immagini nuove hanno un suffisso casuale, per evitare doppioni tra dispositivi.
 - Senza configurazione cloud l'app non fa nessuna richiesta di rete.
 

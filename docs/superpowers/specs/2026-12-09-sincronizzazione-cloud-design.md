@@ -162,7 +162,8 @@ Lavora sulle note in memoria (`db.notes`) qualunque sia l'archivio locale, e usa
 
 **Stato salvato per archivio locale e per account.** L'archivio è la cartella di lavoro (percorso) oppure "memoria del browser". Desktop: file accanto alle impostazioni; web: `localStorage`. Se l'utente cambia cartella di lavoro, il nuovo archivio non ha stato e si comporta come una **prima sincronizzazione** (unione con conferma, vedi sotto): non deve mai sembrare che tutte le note siano state cancellate. Lo stato contiene:
 - `lastPull`: l'`updated_at` più recente visto;
-- per ogni nota, `{rev, hash}` dell'ultima versione concordata con il cloud. `hash` è l'impronta del Markdown `body` in quel momento.
+- per ogni nota, `{rev, hash, lhash}` dell'ultima versione concordata con il cloud. `hash` è l'impronta (percorso, quaderno e Markdown `body`) della riga in quel momento; `lhash`, se presente, è l'impronta della stessa versione come la serializza questo dispositivo subito dopo averla applicata (può differire: fuso orario nelle date, nome del file). La nota è "senza modifiche locali" se la sua impronta è uguale a `hash` oppure a `lhash`. Gli stati senza `lhash` restano validi;
+- `nbKept`: i quaderni eliminati su un altro dispositivo la cui cartella qui non era vuota (contiene altro oltre a una `allegati` vuota): la cartella resta e il quaderno non si rimette nel cloud finché una nota non lo usa di nuovo.
 
 **Un giro di sincronizzazione:**
 
@@ -177,7 +178,7 @@ Lavora sulle note in memoria (`db.notes`) qualunque sia l'archivio locale, e usa
    - Si propagano **solo le eliminazioni fatte in Quaderno** (`deleteNote`, elimina quaderno). In quel momento si registra una "lapide in attesa" nello stato di sincronizzazione, che il giro successivo invia con `push_note(..., deleted = true)`.
    - Una nota che sparisce in altro modo **non** cancella nulla nel cloud: per esempio un file che `rescan` non trova più (OneDrive, spostamento a mano) o il cambio di archivio. Al giro successivo la nota viene riscaricata.
    - La lapide nel cloud **conserva il testo** (`body`), così un'eliminazione sbagliata si recupera dal database. La nota resta anche nel `_cestino` locale come oggi.
-4. **Quaderni:** si allinea `quaderno.notebooks` (creati, rinominati, eliminati). Una rinomina di quaderno è un'eliminazione più una creazione, e le note seguono tramite `nb`/`path`.
+4. **Quaderni:** si allinea `quaderno.notebooks` (creati, rinominati, eliminati). Una rinomina di quaderno è un'eliminazione più una creazione, e le note seguono tramite `nb`/`path`. Sul web senza cartella, spostando una nota o rinominando un quaderno le sue immagini si copiano nel bucket nel nuovo quaderno (`object/copy`), perché i riferimenti sono relativi al quaderno.
 5. **Immagini:**
    - per ogni `<img data-src>` delle note caricate, se il file non è nel bucket lo si carica;
    - per ogni immagine citata dalle note scaricate e assente in locale: sul desktop o in Chrome con cartella la si scarica in `allegati/`; sul web senza cartella la si mostra con un URL firmato (`/storage/v1/object/sign/…`, che dura un'ora e si rinnova).

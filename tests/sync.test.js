@@ -19,7 +19,8 @@ function makeLocal(list, opts) {
   const merges = [];
   const nbs = new Set(opts.notebooks || []);
   const ctl = { busy: false, merge: opts.merge === undefined ? true : opts.merge };
-  const ser = n => 'title: ' + n.title + '\n\n' + n.text;
+  // opts.head: intestazione diversa da quella delle righe remote (come isoLocal in un altro fuso)
+  const ser = n => (opts.head || 'title: ') + n.title + '\n\n' + n.text;
   const view = n => Object.assign({}, n, { body: ser(n), images: imgs(n.text) });
   const imgs = t => [...t.matchAll(/data-src="([^"]+)"/g)].map(m => m[1]);
   const pathFor = (nb, title) => (nb ? nb + '/' : '') + title + '.md';
@@ -49,7 +50,7 @@ function makeLocal(list, opts) {
     async trash(id) { const n = notes.get(id); if (n) { trashed.push(n); notes.delete(id); } },
     notebooks: () => [...nbs],
     async addNotebook(n) { nbs.add(n); },
-    async removeNotebook(n) { nbs.delete(n); },
+    async removeNotebook(n) { if (ctl.keepNb) return false; nbs.delete(n); },
     titleTaken(t, except) { for (const n of notes.values()) if (n.title === t && n.id !== except) return true; return false; },
     async hasImage(p) { return files.has(p); },
     async readImage(p) { return new Blob([files.get(p)], { type: 'image/png' }); },
@@ -76,12 +77,14 @@ async function device(srv, list, opts) {
   const local = makeLocal(list, opts);
   const state = {};
   const saves = [];
+  const starts = [];
   const sync = createSync({
     api: supa, local, state,
+    onStart: () => starts.push(Date.now()),
     save: s => { saves.push(JSON.parse(JSON.stringify(s))); },
     today: () => TODAY,
   });
-  return { supa, local, state, sync, saves };
+  return { supa, local, state, sync, saves, starts };
 }
 
 const rows = srv => Object.values(srv.state.notes);
@@ -511,4 +514,81 @@ test('lapide in conflitto: se apply fallisce la lapide resta in attesa', () => w
   await A.sync.run();
   assert.equal(A.local.get('a1').text, 'modifica di B');
   assert.equal(A.state.delPending.a1, undefined);
+}));
+
+test('serializzazione locale diversa dalla riga: la nota scaricata e intatta non viene ricaricata né diventa conflitto', () => withServer(async srv => {
+  const A = await device(srv, TWO());
+  await A.sync.run();
+  const B = await device(srv, [], { head: 'titolo: ' });
+  await B.sync.run();
+  assert.equal(row(srv, 'a1').rev, 1, 'B non ricarica la nota appena scaricata');
+  assert.notEqual(B.local.note('a1').body, row(srv, 'a1').body, 'serializzazioni diverse');
+  assert.equal(B.sync.pending(), 0, 'niente da inviare');
+  const again = await B.sync.run();
+  assert.equal(again.pushed, 0);
+  assert.equal(row(srv, 'a1').rev, 1);
+  // stato salvato e riletto (come dopo un ricaricamento): conta ancora come intatta
+  const saved = JSON.parse(JSON.stringify(B.state));
+  const B2 = { local: B.local, state: saved };
+  B2.sync = createSync({ api: B.supa, local: B.local, state: saved, today: () => TODAY });
+  assert.equal(B2.sync.pending(), 0);
+  A.local.edit('a1', 'nuovo testo di A');
+  await A.sync.run();
+  const r = await B2.sync.run();
+  assert.deepEqual(r.conflicts, []);
+  assert.equal(B.local.get('a1').text, 'nuovo testo di A');
+  assert.equal(B.local.notes().length, 2);
+  assert.equal(row(srv, 'a1').rev, 2);
+  // modifica vera su B dopo il ricaricamento: parte
+  B.local.edit('a1', 'modifica di B');
+  assert.equal(B2.sync.pending(), 1);
+  await B2.sync.run();
+  assert.match(row(srv, 'a1').body, /modifica di B/);
+}));
+
+test('stato vecchio senza lhash: continua a funzionare', () => withServer(async srv => {
+  const A = await device(srv, TWO());
+  await A.sync.run();
+  for (const id of Object.keys(A.state.notes)) delete A.state.notes[id].lhash;
+  assert.equal(A.sync.pending(), 0);
+  A.local.edit('a1', 'x');
+  assert.equal(A.sync.pending(), 1);
+  await A.sync.run();
+  assert.equal(row(srv, 'a1').rev, 2);
+}));
+
+test('onStart solo quando il giro parte davvero (non se busy)', () => withServer(async srv => {
+  const A = await device(srv, TWO());
+  A.local.ctl.busy = true;
+  await A.sync.run();
+  assert.equal(A.starts.length, 0);
+  A.local.ctl.busy = false;
+  await A.sync.run();
+  assert.equal(A.starts.length, 1);
+}));
+
+test('quaderno eliminato altrove ma tenuto qui (cartella con altri file): non torna nel cloud', () => withServer(async srv => {
+  const A = await device(srv, [], { notebooks: ['Fisica'] });
+  await A.sync.run();
+  const B = await device(srv, []);
+  await B.sync.run();
+  assert.deepEqual(B.local.notebooks(), ['Fisica']);
+  B.local.ctl.keepNb = true;
+  A.sync.markNotebookDeleted('Fisica');
+  await A.local.removeNotebook('Fisica');
+  await A.sync.run();
+  await B.sync.run();
+  assert.deepEqual(B.local.notebooks(), ['Fisica'], 'B tiene la cartella');
+  // la lapide esce dalla finestra di lettura
+  for (const r of Object.values(srv.state.notebooks)) r.updated_at = '2026-01-01T00:00:00.000Z';
+  B.state.lastPull = '2026-06-01T00:00:00.000Z';
+  await B.sync.run();
+  const nb = Object.values(srv.state.notebooks).find(r => r.name === 'Fisica');
+  assert.equal(nb.deleted, true, 'B non rimette il quaderno nel cloud');
+  await A.sync.run();
+  assert.deepEqual(A.local.notebooks(), []);
+  // una nota nuova in quel quaderno su B lo riporta in vita
+  B.local.add({ id: 'f1', title: 'Moto', nb: 'Fisica', text: 'x' });
+  await B.sync.run();
+  assert.equal(Object.values(srv.state.notebooks).find(r => r.name === 'Fisica').deleted, false);
 }));

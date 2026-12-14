@@ -42,15 +42,19 @@ function createSync(opts) {
   state.nbKnown = state.nbKnown || [];
   state.nbDelPending = state.nbDelPending || {};
   state.images = state.images || {};
+  // Quaderni eliminati altrove ma tenuti qui (removeNotebook → false): non si rimettono nel cloud
+  state.nbKept = state.nbKept || {};
 
   let running = null;
   let cur = null; // risultato del giro in corso
 
   const persist = () => save(state);
-  const needsPush = n => {
-    const st = state.notes[n.id];
-    return !st || hashNote(n) !== st.hash;
-  };
+  // Stato per nota: {rev, hash, lhash}. hash = impronta concordata (quella della riga);
+  // lhash = impronta della stessa versione come la vede questo dispositivo (la sua
+  // serializzazione può differire: fuso orario, nome del file). Gli stati salvati
+  // prima di lhash non ce l'hanno: vale solo hash.
+  const agreed = (st, h) => !!st && (h === st.hash || (st.lhash != null && h === st.lhash));
+  const needsPush = n => !agreed(state.notes[n.id], hashNote(n));
   // Lettura fresca di una nota (mai una copia presa prima di un await).
   const freshNote = id => {
     if (state.delPending[id]) return undefined;
@@ -76,7 +80,9 @@ function createSync(opts) {
     return p.slice(0, cut) + '-' + Math.random().toString(36).slice(2, 6).padEnd(4, '0') + p.slice(cut);
   }
 
-  // Applica una riga remota con titolo de-duplicato.
+  // Applica una riga remota con titolo de-duplicato e restituisce lo stato concordato.
+  // lhash solo se la nota è proprio la riga applicata: non con un titolo cambiato (va
+  // caricato) né se nel frattempo è stata modificata (la data di modifica non è quella della riga).
   async function applyRow(r) {
     guard();
     const title = uniqueTitle(r.title, r.id);
@@ -84,6 +90,13 @@ function createSync(opts) {
     await local.apply(r, title !== r.title ? { title } : {});
     cur.applied.add(r.id);
     cur.pulled++;
+    const st = { rev: r.rev, hash: hashNote(r) };
+    const l = title === r.title ? freshNote(r.id) : undefined;
+    if (l && toIso(l.modified) === toIso(r.modified)) {
+      const lh = hashNote(l);
+      if (lh !== st.hash) st.lhash = lh;
+    }
+    return st;
   }
 
   // Passo 4 per una riga. La nota locale si rilegge qui, subito prima di decidere.
@@ -100,13 +113,13 @@ function createSync(opts) {
       }
       // Remoto invariato dall'ultima versione concordata: la lapide partirà al push.
       if (state.delPending[r.id] && st && r.rev === st.rev) return 'none';
-      await applyRow(r); // nota nuova, riscaricata o resuscitata
+      const nst = await applyRow(r); // nota nuova, riscaricata o resuscitata
       delete state.delPending[r.id];
-      state.notes[r.id] = { rev: r.rev, hash: rh };
+      state.notes[r.id] = nst;
       return 'applied';
     }
     const h = hashNote(l);
-    if (st && h === st.hash) { // nessuna modifica locale
+    if (agreed(st, h)) { // nessuna modifica locale
       if (r.rev === st.rev) return 'none';
       if (r.deleted) {
         guard();
@@ -115,8 +128,7 @@ function createSync(opts) {
         cur.pulled++;
         return 'trashed';
       }
-      await applyRow(r);
-      state.notes[r.id] = { rev: r.rev, hash: rh };
+      state.notes[r.id] = await applyRow(r);
       return 'applied';
     }
     // Modificata in locale (o mai concordata)
@@ -177,7 +189,7 @@ function createSync(opts) {
       await pullRow(r.row);
       const st2 = state.notes[id];
       const now = freshNote(id);
-      if (!now || (st2 && st2.hash === hashNote(now))) return; // concordata
+      if (!now || agreed(st2, hashNote(now))) return; // concordata
     }
   }
 
@@ -197,8 +209,7 @@ function createSync(opts) {
         state.notes[id] = { rev: r.row.rev, hash: null };
       } else {
         // Il remoto è cambiato dopo l'ultima versione concordata: la nota resuscita
-        await applyRow(r.row);
-        state.notes[id] = { rev: r.row.rev, hash: hashNote(r.row) };
+        state.notes[id] = await applyRow(r.row);
       }
       delete state.delPending[id];
     }
@@ -213,16 +224,21 @@ function createSync(opts) {
       if (r.deleted) {
         known.delete(r.name);
         if (have.has(r.name) && !used.has(r.name) && !state.nbDelPending[r.name]) {
-          await local.removeNotebook(r.name);
+          if ((await local.removeNotebook(r.name)) === false) state.nbKept[r.name] = true;
           have.delete(r.name);
         }
       } else if (!state.nbDelPending[r.name]) {
+        delete state.nbKept[r.name];
         if (!have.has(r.name)) { await local.addNotebook(r.name); have.add(r.name); }
         known.add(r.name);
       }
     }
     for (const name of have) {
       if (!name || known.has(name) || state.nbDelPending[name]) continue;
+      if (state.nbKept[name]) {
+        if (!used.has(name)) continue;
+        delete state.nbKept[name]; // una nota lo usa di nuovo: torna nel cloud
+      }
       await api.upsert('notebooks', { name, deleted: false });
       known.add(name);
       state.nbKnown = [...known];
@@ -361,6 +377,7 @@ function createSync(opts) {
   function run() {
     if (running) return running;
     if (local.busy()) return Promise.resolve({ pulled: 0, pushed: 0, conflicts: [], renamed: [], skipped: 'busy' });
+    if (opts.onStart) { try { opts.onStart(); } catch (_) { /* solo avviso */ } }
     cur = { pulled: 0, pushed: 0, conflicts: [], renamed: [], applied: new Set(), pushTs: [] };
     running = (async () => {
       try {
@@ -386,6 +403,7 @@ function createSync(opts) {
     },
     markNotebookDeleted(name) {
       state.nbDelPending[name] = true;
+      delete state.nbKept[name];
       return persist();
     },
     pending() {
