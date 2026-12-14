@@ -9,6 +9,7 @@ function start(opts) {
   const state = { users, notes: {}, notebooks: {}, objects: {}, tokens: {}, refresh: {}, signed: {} };
   let dupStyle = '409';
   let expStyle = '401';
+  let refreshFail = 0; // stato HTTP con cui fallisce il rinnovo (0 = funziona)
   let clock = Date.parse('2026-01-01T00:00:00.000Z');
   const tick = () => new Date(clock += 7).toISOString(); // strettamente crescente
 
@@ -98,6 +99,7 @@ function start(opts) {
         return send(res, 200, newSession(user));
       }
       if (gt === 'refresh_token') {
+        if (refreshFail) return send(res, refreshFail, { message: 'Service Unavailable' });
         const r = state.refresh[body.refresh_token];
         const user = r && state.users.find(x => x.id === r.userId);
         if (!user) return send(res, 400, { error: 'invalid_grant', error_description: 'Invalid Refresh Token: Refresh Token Not Found' });
@@ -133,7 +135,16 @@ function start(opts) {
           const gt = /^gt\.(.+)$/.exec(f);
           if (gt) rows = rows.filter(r => Date.parse(r.updated_at) > Date.parse(gt[1]));
         }
-        rows.sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at));
+        // order=col.asc|desc[,…] come PostgREST (solo le colonne dell'elenco)
+        const ord = (u.searchParams.get('order') || '').split(',').filter(Boolean).map(x => x.split('.'));
+        const cmp = (a, b, c) => {
+          const x = c === 'updated_at' ? Date.parse(a[c]) : a[c], y = c === 'updated_at' ? Date.parse(b[c]) : b[c];
+          return x < y ? -1 : x > y ? 1 : 0;
+        };
+        const cols = table === 'notes' ? ['id', 'updated_at', 'title', 'path', 'nb', 'rev'] : ['name', 'updated_at'];
+        const bad = ord.find(([c]) => !cols.includes(c));
+        if (bad) return send(res, 400, { code: '42703', message: 'column ' + table + '.' + bad[0] + ' does not exist' });
+        rows.sort((a, b) => { for (const [c, dir] of ord) { const v = cmp(a, b, c); if (v) return dir === 'desc' ? -v : v; } return 0; });
         const off = Number(u.searchParams.get('offset') || 0);
         const lim = u.searchParams.get('limit');
         rows = rows.slice(off, lim ? off + Number(lim) : undefined);
@@ -167,6 +178,19 @@ function start(opts) {
       }
       state.objects[path] = { data, type: req.headers['content-type'] || 'application/octet-stream' };
       return send(res, 200, { Id: crypto.randomUUID(), Key: 'quaderno/' + path });
+    }
+
+    // Copia (come Supabase reale): chiavi con il prefisso utente; destinazione esistente = 400 statusCode 409
+    if (p === '/storage/v1/object/copy' && req.method === 'POST') {
+      const b = JSON.parse((await readBody(req)).toString() || '{}');
+      if (b.bucketId !== 'quaderno') return send(res, 400, { statusCode: '404', error: 'Bucket not found', message: 'Bucket not found' });
+      const src = String(b.sourceKey || ''), dst = String(b.destinationKey || '');
+      if (!dst.startsWith(uid + '/')) return send(res, 403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+      const o = src.startsWith(uid + '/') && state.objects[src];
+      if (!o) return send(res, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+      if (state.objects[dst]) return send(res, 400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' });
+      state.objects[dst] = { data: Buffer.from(o.data), type: o.type };
+      return send(res, 200, { Key: 'quaderno/' + dst });
     }
 
     if ((m = /^\/storage\/v1\/object\/authenticated\/quaderno\/(.+)$/.exec(p)) && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -222,6 +246,7 @@ function start(opts) {
         url: 'http://127.0.0.1:' + server.address().port,
         key, state,
         setDuplicateStyle(s) { if (s !== '400' && s !== '409') throw new Error('stile non valido'); dupStyle = s; },
+        failRefresh(status) { refreshFail = status || 0; },
         setExpiredStyle(s) { if (s !== '400' && s !== '401') throw new Error('stile non valido'); expStyle = s; },
         // Scade gli access token; con `anche` true anche i refresh token.
         expireTokens(anche) {

@@ -255,3 +255,60 @@ test('percorso con accenti e più segmenti', async () => {
     assert.equal((await supa.download(p)).size, 7);
   } finally { await srv.stop(); }
 });
+
+test('rinnovo con errore temporaneo (503): la sessione resta, errore non auth', async () => {
+  const { srv, supa, sessions } = await setup();
+  try {
+    await supa.signIn('g@example.test', 'segreta');
+    srv.expireTokens();
+    srv.failRefresh(503);
+    await assert.rejects(supa.select('notes', null), e => e.auth !== true && e.offline === true);
+    assert.notEqual(sessions[sessions.length - 1], null, 'sessione non cancellata');
+    assert.ok(supa.user());
+    srv.failRefresh(0);
+    assert.deepEqual(await supa.select('notes', null), []);
+  } finally { await srv.stop(); }
+});
+
+test('rinnovo con 429: la sessione resta', async () => {
+  const { srv, supa, sessions } = await setup();
+  try {
+    await supa.signIn('g@example.test', 'segreta');
+    srv.expireTokens();
+    srv.failRefresh(429);
+    await assert.rejects(supa.select('notes', null), e => e.auth !== true);
+    assert.notEqual(sessions[sessions.length - 1], null);
+  } finally { await srv.stop(); }
+});
+
+test('copy: copia un oggetto nel bucket; destinazione già presente = exists; sorgente assente = errore', async () => {
+  const { srv, supa } = await setup();
+  try {
+    await supa.signIn('g@example.test', 'segreta');
+    const uid = supa.user().id;
+    const blob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/png' });
+    await supa.upload('Fisica/allegati/a b.png', blob, 'image/png');
+    assert.equal(await supa.copy('Fisica/allegati/a b.png', 'Chimica/allegati/a b.png'), 'ok');
+    const o = srv.state.objects[uid + '/Chimica/allegati/a b.png'];
+    assert.ok(o, 'copiato con il prefisso utente');
+    assert.equal(o.data.length, 4);
+    assert.equal(o.type, 'image/png');
+    assert.ok(srv.state.objects[uid + '/Fisica/allegati/a b.png'], 'la sorgente resta');
+    assert.equal(await supa.copy('Fisica/allegati/a b.png', 'Chimica/allegati/a b.png'), 'exists');
+    await assert.rejects(supa.copy('Fisica/allegati/manca.png', 'X/allegati/manca.png'), e => !e.auth);
+  } finally { await srv.stop(); }
+});
+
+test('select: ordine stabile per updated_at e id anche con updated_at uguali (paginazione)', async () => {
+  const { srv, supa } = await setup();
+  try {
+    await supa.signIn('g@example.test', 'segreta');
+    for (const id of ['c', 'a', 'b']) await supa.rpc('push_note', NOTE(id));
+    for (const r of Object.values(srv.state.notes)) r.updated_at = '2026-01-01T00:00:00.000Z';
+    assert.deepEqual((await supa.select('notes', null)).map(r => r.id), ['a', 'b', 'c']);
+    await supa.upsert('notebooks', { name: 'Zeta' });
+    await supa.upsert('notebooks', { name: 'Alfa' });
+    for (const r of Object.values(srv.state.notebooks)) r.updated_at = '2026-01-01T00:00:00.000Z';
+    assert.deepEqual((await supa.select('notebooks', null)).map(r => r.name), ['Alfa', 'Zeta']);
+  } finally { await srv.stop(); }
+});

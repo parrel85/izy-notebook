@@ -39,7 +39,15 @@ function createSupa(cfg) {
           headers: { apikey: key, 'Content-Type': 'application/json' },
           body: JSON.stringify({ refresh_token: rt }),
         });
-        if (!res.ok) { await readJson(res); throw err('Sessione scaduta', { auth: true }); }
+        if (!res.ok) {
+          const body = await readJson(res);
+          // Solo 400/401 dicono che il refresh token non vale più. Un 5xx/429 (progetto
+          // in pausa, sovraccarico) è passeggero: la sessione resta, come senza rete.
+          if (res.status !== 400 && res.status !== 401) {
+            throw err('Server non raggiungibile (' + res.status + ')', { offline: true, transient: true, status: res.status, body });
+          }
+          throw err('Sessione scaduta', { auth: true });
+        }
         setSession(await readJson(res));
       } catch (e) {
         if (e.offline) throw e;
@@ -115,8 +123,10 @@ function createSupa(cfg) {
 
     async select(table, since) {
       const out = [];
+      // Ordine stabile tra le pagine anche con updated_at uguali: chiave primaria come spareggio
+      const tie = table === 'notebooks' ? 'name' : 'id';
       for (let off = 0; ; off += PAGE) {
-        let q = '/rest/v1/' + table + '?select=*&order=updated_at.asc&limit=' + PAGE + '&offset=' + off;
+        let q = '/rest/v1/' + table + '?select=*&order=updated_at.asc,' + tie + '.asc&limit=' + PAGE + '&offset=' + off;
         if (since) q += '&updated_at=gt.' + encodeURIComponent(since);
         const res = await authed(q, { method: 'GET', headers: { 'Accept-Profile': SCHEMA } });
         const body = await readJson(res);
@@ -156,6 +166,19 @@ function createSupa(cfg) {
       if (res.ok) return 'ok';
       const body = await readJson(res);
       // Supabase reale: duplicato = 409 oppure 400 con statusCode "409"
+      if (res.status === 409 || (body && typeof body === 'object' && String(body.statusCode) === '409')) return 'exists';
+      throw httpError(res, body);
+    },
+
+    // Copia lato server (Storage: POST object/copy). 'ok' | 'exists' (destinazione già presente).
+    async copy(from, to) {
+      const res = await authed('/storage/v1/object/copy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bucketId: BUCKET, sourceKey: uidPath(from), destinationKey: uidPath(to) }),
+      });
+      if (res.ok) return 'ok';
+      const body = await readJson(res);
       if (res.status === 409 || (body && typeof body === 'object' && String(body.statusCode) === '409')) return 'exists';
       throw httpError(res, body);
     },
