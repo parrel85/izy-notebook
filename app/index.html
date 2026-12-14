@@ -132,6 +132,7 @@ select.w31,input.w31{height:22px;border:1px solid #000;background:#fff;font-weig
 #statusbar{display:flex;flex:none;gap:3px;padding:2px 3px;background:var(--gray);border-top:1px solid #000;font-weight:normal}
 .sp{border:1px solid;border-color:var(--dgray) #fff #fff var(--dgray);padding:0 6px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #st-msg{flex:1}
+#st-cloud{cursor:default;max-width:260px}
 
 /* ---------- Finestre di dialogo ---------- */
 .dlg-ov{position:fixed;inset:0}
@@ -152,6 +153,11 @@ select.w31,input.w31{height:22px;border:1px solid #000;background:#fff;font-weig
 .ico-w{background:#ffff00;border-radius:4px}
 .lbl{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .lbl input{flex:1}
+.cloudf{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;margin:8px 0}
+.cloudf input{min-width:0}
+.cloudl{font-weight:normal;line-height:1.45;margin:4px 0}
+.cloudl.bad{color:#d00000;font-weight:bold}
+body.moderno .cloudl.bad{color:var(--m-acc)}
 .chk{display:flex;gap:6px;align-items:center;font-weight:normal}
 .listbox{border:1px solid #000;height:230px;overflow:auto;background:#fff;font-weight:normal;outline:none}
 .listbox:focus .row.sel{outline:1px dotted #fff;outline-offset:-2px}
@@ -346,6 +352,7 @@ body.moderno ::-webkit-scrollbar-corner{background:transparent}
     <div class="sp" id="st-msg">Pronto</div>
     <div class="sp" id="st-words"></div>
     <div class="sp" id="st-count"></div>
+    <div class="sp" id="st-cloud" style="display:none"></div>
     <div class="sp" id="st-folder" style="max-width:260px;cursor:default"></div>
     <div class="sp" id="st-saved"></div>
   </div>
@@ -2101,6 +2108,7 @@ const menus = [
     {sep:1},
     {label:'Cartella di la&voro...', act:chooseFolder},
     {label:'Apri ca&rtella di lavoro', act:openFolder, disabled:() => !backend || !isEl},
+    {label:'&Cloud...', act:showCloudDialog},
     ...(!isEl ? [{label:'Usa la &memoria del browser', act:useBrowserMemory, disabled:() => !backend}] : []),
     {sep:1},
     {label:'Esporta nota come &testo...', act:exportTxt, disabled:noCur},
@@ -2431,7 +2439,7 @@ setInterval(() => { if (!document.hidden) rescan(); }, 4000);
    localStorage['quaderno.sync.<utente>.<archivio>'] oppure qapi.syncLoad / syncSave. */
 const CLOUD_KEY = 'quaderno.cloud';
 const cloud = {cfg:null, api:null, sync:null, state:null, key:'', status:'off', last:null, err:'', running:null, gen:0, declined:null};
-let cloudTimer = null, cloudQuiet = 0, cloudUrls = new Map();
+let cloudTimer = null, cloudQuiet = 0, cloudUrls = new Map(), cloudDlg = null, cloudSigningOut = false;
 const archiveKey = () => !backend ? 'local' : backend.kind === 'fsa' ? 'fsa:' + backend.root.name : 'el:' + (backend.folder || backend.label);
 function cloudLoadCfg(){
   try {
@@ -2457,7 +2465,19 @@ function syncStateSave(k, st){
   try { const s = JSON.stringify(st); if (isEl) qapi.syncSave(k, s); else localStorage.setItem('quaderno.sync.' + k, s); }
   catch(e){ status('Impossibile salvare lo stato della sincronizzazione: ' + e.message); }
 }
-function cloudPaint(){}   // indicatore nella barra di stato: lo disegna la finestra Cloud
+function cloudPaint(){ updateCloudStatus(); if (cloudDlg) cloudDlg.refresh(); }
+/* indicatore nella barra di stato (nascosto senza configurazione o senza accesso) */
+function updateCloudStatus(){
+  const el = $('#st-cloud'); if (!el) return;
+  const st = cloud.status;
+  if (!cloud.cfg || st === 'off'){ el.style.display = 'none'; el.textContent = ''; el.title = ''; return; }
+  const hm = d => d.toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'});
+  let t = '☁ In corso…', tip = 'Sincronizzazione in corso';
+  if (st === 'ok'){ t = '☁ Sincronizzato' + (cloud.last ? ' ' + hm(cloud.last) : ''); tip = 'Clic per aprire la finestra Cloud'; }
+  else if (st === 'offline'){ const n = cloud.sync ? cloud.sync.pending() : 0; t = '☁ Offline' + (n ? ` — ${n} note da inviare` : ''); tip = 'Nessuna connessione: si riprova da sola'; }
+  else if (st === 'error'){ t = '☁ Errore'; tip = cloud.err || 'Errore di sincronizzazione'; }
+  el.textContent = t; el.title = tip; el.style.display = '';
+}
 function cloudSet(st, err = ''){ cloud.status = st; cloud.err = err; cloudPaint(); }
 
 /* (ri)legge la configurazione e, se l'accesso è fatto, parte con un giro */
@@ -2467,8 +2487,10 @@ function cloudStart(){
   const c = cloudLoadCfg();
   if (!c || !window.Supa || !window.QSync){ cloudSet('off'); return Promise.resolve(null); }
   cloud.cfg = {url:c.url, key:c.key};
-  cloud.api = Supa.createSupa({url:c.url, key:c.key, session:c.session || null,
-    onSession: s => { cloudSaveCfg({url:c.url, key:c.key, session:s || null}); if (!s){ cloudDetach(); cloudSet('error', 'Sessione scaduta: accedi di nuovo.'); } }});
+  const mine = {};
+  cloud.api = mine.api = Supa.createSupa({url:c.url, key:c.key, session:c.session || null,
+    onSession: s => { if (cloud.api !== mine.api) return;   // un client sostituito (es. dopo Esci) non riscrive la sessione
+      cloudSaveCfg({url:c.url, key:c.key, session:s || null}); if (!s && !cloudSigningOut){ cloudDetach(); cloudSet('error', 'Sessione scaduta: accedi di nuovo.'); } }});
   if (!cloud.api.user()){ cloudSet('off'); return Promise.resolve(null); }
   cloudAttach();
   return cloudRun();
@@ -2513,8 +2535,10 @@ function cloudRun({force = false} = {}){
     if (r.skipped === 'busy'){ cloudSet(prev === 'busy' ? 'ok' : prev, cloud.err); cloudSoon(3000); return r; }   // si riprova tra poco
     if (r.skipped === 'declined'){ cloud.declined = key; cloudSet('error', 'Unione con il cloud annullata: usa "Sincronizza ora" per riprovare.'); return r; }
     cloud.declined = null; cloud.last = new Date(); cloudSet('ok');
-    if (r.conflicts.length) status(`Conflitto: la versione dell'altro dispositivo è in "${r.conflicts.join('", "')}".`);
-    else if (r.renamed.length) status(`Nota rinominata in "${r.renamed[0]}" per evitare un titolo doppio.`);
+    if (r.conflicts.length){
+      const c = r.conflicts[0];
+      status(`Conflitto su "${c.replace(/ \(conflitto [^)]*\)$/, '')}": la versione dell'altro dispositivo è in "${c}".`);
+    } else if (r.renamed.length) status(`Nota rinominata in "${r.renamed[0]}" per evitare un titolo doppio.`);
     if (r.pulled){ markBroken(); updateChrome(); }
     return r;
   })();
@@ -2707,6 +2731,95 @@ function cloudLocal(gen){
       {icon:'q', buttons:['Unisci', 'Annulla']})) === 'Unisci'
   };
 }
+/* finestra Cloud: indirizzo, chiave, accesso, sincronizzazione manuale */
+function showCloudDialog(){
+  if (cloudDlg) return;
+  const saved = cloudLoadCfg() || {};
+  const fld = (name, type, value, ph) => h('input', {class:'w31', name, type, value:value || '', placeholder:ph || '', autocomplete:'off', spellcheck:'false'});
+  const iUrl = fld('url', 'text', saved.url, 'https://xxxx.supabase.co');
+  const iKey = fld('key', 'text', saved.key);
+  const iMail = fld('email', 'email', '');
+  const iPw = fld('password', 'password', '');
+  iPw.autocomplete = 'current-password';
+  const note = h('p', {class:'pnote'}, 'Serve un tuo progetto Supabase (vedi supabase/quaderno.sql nel repository).');
+  const lState = h('div', {class:'cloudl'}), lSpace = h('div', {class:'cloudl'}), lErr = h('div', {class:'cloudl bad'});
+  const rows = [['Indirizzo del progetto', iUrl], ['Chiave pubblica (anon)', iKey], ['Email', iMail], ['Password', iPw]];
+  const grid = h('div', {class:'cloudf'}, rows.map(([l, i]) => [h('label', null, l), i]).flat());
+  rows.forEach(([l, i], k) => { grid.children[k * 2].addEventListener('click', () => i.focus()); });
+  let usageFor = null, usageMb = null, btn = {}, busy = false;
+  const signedIn = () => !!(cloud.api && cloud.api.user());
+  async function loadUsage(){
+    const u = cloud.api && cloud.api.user(); if (!u || usageFor === u.id) return;
+    usageFor = u.id; usageMb = null;
+    try { const b = Number(await cloud.api.rpc('storage_usage')); usageMb = (b || 0) / 1048576; } catch(e){ usageMb = null; }
+    if (cloudDlg) cloudDlg.refresh();
+  }
+  const refresh = () => {
+    const on = signedIn();
+    note.style.display = cloud.cfg || on ? 'none' : '';
+    grid.style.display = on ? 'none' : '';
+    lState.style.display = lSpace.style.display = on ? '' : 'none';
+    if (btn.in){ btn.in.style.display = on ? 'none' : ''; btn.out.style.display = on ? '' : 'none'; btn.now.disabled = !on || busy || cloud.status === 'busy'; }
+    if (on){
+      const hm = cloud.last ? cloud.last.toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'}) : '';
+      lState.textContent = `Collegato come ${cloud.api.user().email}` + (hm ? ` — ultima sincronizzazione ${hm}` : '')
+        + (cloud.status === 'error' && cloud.err ? `\n${cloud.err}` : '');
+      lState.style.whiteSpace = 'pre-line';
+      if (usageMb == null) lSpace.textContent = 'Spazio immagini: …';
+      else { const big = usageMb > 800; lSpace.textContent = `Spazio immagini: ${Math.round(usageMb * 10) / 10} MB di 1024` + (big ? ' — quasi pieno' : ''); lSpace.classList.toggle('bad', big); }
+      loadUsage();
+    }
+  };
+  const api = dialog({title:'Cloud', width:460, modal:false,
+    build: b => b.append(note, grid, lState, lSpace, lErr),
+    buttons: [
+      {label:'Accedi', def:true, act: () => { doSignIn(); return false; }},
+      {label:'Esci', act: () => { doSignOut(); return false; }},
+      {label:'Sincronizza ora', act: () => { doNow(); return false; }},
+      {label:'Chiudi', value:null}],
+    onClose: () => { cloudDlg = null; }});
+  const bs = [...api.win.querySelectorAll('.dbtns button')];
+  btn = {in:bs[0], out:bs[1], now:bs[2]};
+  cloudDlg = {refresh};
+  async function doSignIn(){
+    if (busy) return;
+    const url = iUrl.value.trim().replace(/\/+$/, ''), key = iKey.value.trim(), email = iMail.value.trim(), pw = iPw.value;
+    lErr.textContent = '';
+    if (!url || !key || !email || !pw){ lErr.textContent = 'Compila indirizzo, chiave, email e password.'; (!url ? iUrl : !key ? iKey : !email ? iMail : iPw).focus(); return; }
+    busy = true; btn.in.disabled = true;
+    try {
+      if (!cloudSaveCfg({url, key, session:null})) { lErr.textContent = 'Impossibile salvare la configurazione.'; return; }
+      cloudStart();
+      try { await cloud.api.signIn(email, pw); }
+      catch(e){ lErr.textContent = e && e.message || String(e); return; }
+      finally { iPw.value = ''; }
+      usageFor = null;
+      cloudStart();
+    } finally { busy = false; btn.in.disabled = false; refresh(); }
+  }
+  async function doSignOut(){
+    if (busy) return; busy = true;
+    try {
+      cloudSigningOut = true;
+      const a = cloud.api;
+      cloudDetach(); clearTimeout(cloudTimer); cloudTimer = null;
+      try { if (a) await a.signOut(); } catch(e){}
+      cloudSigningOut = false;
+      const c = cloudLoadCfg(); if (c) cloudSaveCfg({url:c.url, key:c.key, session:null});
+      usageFor = null; lErr.textContent = '';
+      cloudStart();
+      status('Sei uscito dal cloud.');
+    } finally { cloudSigningOut = false; busy = false; refresh(); }
+  }
+  async function doNow(){
+    if (busy || !signedIn()) return; busy = true; refresh();
+    try { await cloudRun({force:true}); } finally { busy = false; refresh(); }
+  }
+  iPw.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); doSignIn(); } });
+  refresh();
+  setTimeout(() => (signedIn() ? btn.now : iUrl.value ? iMail : iUrl).focus(), 10);
+}
+$('#st-cloud').addEventListener('click', showCloudDialog);
 setInterval(() => { if (!document.hidden) cloudRun(); }, 60000);
 addEventListener('online', () => cloudRun());
 addEventListener('focus', () => cloudSoon(1000));

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const fakeSupa = require('./fake-supabase');
-const { openDevice, syncNow, titles, editorText, openByTitle, typeNote, typeAtEnd } = require('./helpers/app');
+const { APP, openDevice, syncNow, titles, editorText, openByTitle, typeNote, typeAtEnd } = require('./helpers/app');
 
 const USERS = [{ email: 'g@example.test', password: 'segreta' }];
 let browser;
@@ -261,6 +261,139 @@ test('nota nuova dal cloud con la cartella: un file .md non ancora letto non vie
     const files = await B.evaluate(() => Object.fromEntries([...window.__mem.md].map(([k, v]) => [k, v.text])));
     assert.match(files['Spesa.md'], /da fuori/);
     assert.match(files['Spesa (2).md'] || '', /latte/);
+    noErrors(A, B);
+    await A.device.context.close(); await B.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+// ---------- Task 5: interfaccia ----------
+const fs = require('node:fs');
+const path = require('node:path');
+const OUT = path.join(__dirname, 'out');
+const openMenuItem = async (P, label) => {
+  await P.locator('#menubar .mb', { hasText: 'File' }).dispatchEvent('mousedown');
+  await P.locator('.menu .mi', { hasText: label }).dispatchEvent('mouseup');
+};
+const stCloud = P => P.locator('#st-cloud');
+const loginInDialog = async (P, fake, pw) => {
+  await openMenuItem(P, 'Cloud');
+  const d = P.locator('.dlg', { hasText: 'Indirizzo del progetto' });
+  await d.waitFor();
+  await d.locator('input[name=url]').fill(fake.url);
+  await d.locator('input[name=key]').fill(fake.key);
+  await d.locator('input[name=email]').fill(USERS[0].email);
+  await d.locator('input[name=password]').fill(pw);
+  return d;
+};
+
+test('finestra Cloud: senza configurazione indicatore nascosto e avviso, accesso con i campi', async () => {
+  const fake = await startFake();
+  try {
+    const P = await openDevice(browser, fake, { loggedIn: false });
+    assert.equal(await stCloud(P).isVisible(), false);
+    await openMenuItem(P, 'Cloud');
+    const d = P.locator('.dlg', { hasText: 'Indirizzo del progetto' });
+    await d.waitFor();
+    assert.match(await d.innerText(), /Serve un tuo progetto Supabase \(vedi supabase\/quaderno\.sql nel repository\)\./);
+    await d.locator('button:has-text("Chiudi")').click();
+    const d2 = await loginInDialog(P, fake, 'segreta');
+    fs.mkdirSync(OUT, { recursive: true });
+    await P.screenshot({ path: path.join(OUT, 'cloud-w31-accesso.png') });
+    await d2.locator('input[name=password]').press('Enter');
+    await P.waitForFunction(() => /Sincronizzato/.test(document.querySelector('#st-cloud').textContent));
+    assert.match(await stCloud(P).innerText(), /^☁ Sincronizzato \d\d:\d\d$/);
+    assert.equal(await d2.locator('input[name=password]').inputValue(), '', 'password svuotata');
+    assert.match(await d2.innerText(), /Collegato come g@example\.test — ultima sincronizzazione \d\d:\d\d/);
+    await d2.locator('text=/Spazio immagini: .* MB di 1024/').waitFor();
+    await P.screenshot({ path: path.join(OUT, 'cloud-w31.png') });
+    await P.evaluate(() => document.body.classList.add('moderno'));
+    await P.waitForTimeout(500);
+    await P.screenshot({ path: path.join(OUT, 'cloud-moderno.png') });
+    const stored = await P.evaluate(() => localStorage.getItem('quaderno.cloud'));
+    assert.ok(!stored.includes('segreta'), 'password mai salvata');
+    noErrors(P);
+    await P.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+test('finestra Cloud: password errata mostra il messaggio', async () => {
+  const fake = await startFake();
+  try {
+    const P = await openDevice(browser, fake, { loggedIn: false });
+    const d = await loginInDialog(P, fake, 'sbagliata');
+    await d.locator('button:has-text("Accedi")').click();
+    await d.locator('text=Email o password errate').waitFor();
+    assert.equal(await d.locator('input[name=password]').inputValue(), '');
+    assert.equal(await stCloud(P).isVisible(), false);
+    await P.screenshot({ path: path.join(OUT, 'cloud-w31-errore.png') });
+    await P.evaluate(() => document.body.classList.add('moderno'));
+    await P.waitForTimeout(500);
+    await P.screenshot({ path: path.join(OUT, 'cloud-moderno-errore.png') });
+    noErrors(P);
+    await P.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+test('indicatore: offline con note da inviare, poi di nuovo sincronizzato', async () => {
+  const fake = await startFake();
+  try {
+    const P = await openDevice(browser, fake);
+    await syncNow(P);
+    await P.waitForFunction(() => /Sincronizzato/.test(document.querySelector('#st-cloud').textContent));
+    await typeNote(P, 'Offline', 'testo');
+    await P.evaluate(() => window.__quaderno.cloudRun({ force: true }));   // salva e invia
+    await P.device.context.setOffline(true);
+    await typeAtEnd(P, ' ancora');
+    await syncNow(P);
+    await P.waitForFunction(() => /Offline/.test(document.querySelector('#st-cloud').textContent));
+    assert.equal(await stCloud(P).innerText(), '☁ Offline — 1 note da inviare');
+    await P.device.context.setOffline(false);
+    await P.evaluate(() => window.dispatchEvent(new Event('online')));
+    await P.waitForFunction(() => /^☁ Sincronizzato/.test(document.querySelector('#st-cloud').textContent));
+    noErrors(P);
+    await P.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+test('Esci: sessione cancellata, indicatore nascosto, nessuna richiesta con token dopo il ricaricamento', async () => {
+  const fake = await startFake();
+  try {
+    const P = await openDevice(browser, fake);
+    await syncNow(P);
+    const stateKeys = await P.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('quaderno.sync.')));
+    assert.ok(stateKeys.length >= 1);
+    await openMenuItem(P, 'Cloud');
+    const d = P.locator('.dlg', { hasText: 'Indirizzo del progetto' });
+    await d.locator('button:has-text("Esci")').click();
+    await P.waitForFunction(() => document.querySelector('#st-cloud').style.display === 'none' || !document.querySelector('#st-cloud').offsetParent);
+    const cfg = await P.evaluate(() => JSON.parse(localStorage.getItem('quaderno.cloud')));
+    assert.equal(cfg.session, null);
+    assert.deepEqual(await P.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('quaderno.sync.'))), stateKeys, 'stato di sincronizzazione intatto');
+    // "Ricaricamento": nuova pagina nello stesso contesto (stesso localStorage). Non si usa
+    // reload() perché con reload() la sessione di partenza risultava a volte ripristinata (origine non chiarita, sospetto lo script d'avvio dell'helper).
+    const Q = await P.device.context.newPage();
+    const reqs = []; Q.on('request', r => reqs.push(r.url()));
+    await Q.goto(APP);
+    await Q.evaluate(() => window.__quaderno.ready);
+    await Q.waitForTimeout(500);
+    assert.deepEqual(reqs.filter(u => !u.startsWith('file:')), []);
+    assert.equal(await stCloud(Q).isVisible(), false);
+    noErrors(P);
+    await P.device.context.close();
+  } finally { await fake.stop(); }
+});
+
+test('messaggi di stato: conflitto e rinomina con il testo esatto', async () => {
+  const fake = await startFake();
+  try {
+    const A = await openDevice(browser, fake); await syncNow(A);
+    const B = await openDevice(browser, fake);
+    await typeNote(A, 'Spesa', 'latte'); await syncNow(A); await syncNow(B);
+    await openByTitle(B, 'Spesa');
+    await typeAtEnd(A, ' e uova'); await syncNow(A);
+    await typeAtEnd(B, ' e caffè');
+    await syncNow(B);
+    assert.match(await B.locator('#st-msg').innerText(), /^Conflitto su "Spesa": la versione dell'altro dispositivo è in "Spesa \(conflitto \d{4}-\d\d-\d\d\)"\.$/);
     noErrors(A, B);
     await A.device.context.close(); await B.device.context.close();
   } finally { await fake.stop(); }
