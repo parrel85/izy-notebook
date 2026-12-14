@@ -96,6 +96,14 @@ const ops = {
     if (pa.toLowerCase() !== pb.toLowerCase() && fs.existsSync(pb)) return { error: 'esiste già un quaderno ' + b };
     fs.renameSync(pa, pb); return { ok: true };
   },
+  // vuota, o con la sola "allegati" vuota (i file nascosti non contano)
+  dirEmpty: (f, d) => {
+    const p = rel(f, d, 'dir');
+    if (!fs.existsSync(p)) return { ok: true, empty: true };
+    const ls = q => fs.readdirSync(q).filter(n => !n.startsWith('.'));
+    const empty = ls(p).every(n => n.toLowerCase() === 'allegati' && fs.statSync(path.join(p, n)).isDirectory() && !ls(path.join(p, n)).length);
+    return { ok: true, empty };
+  },
   trashDir: (f, d) => { const p = rel(f, d, 'dir'); if (fs.existsSync(p)) toTrash(f, p, ''); return { ok: true }; },
   // immagini: restituisce il percorso finale (con un numero se il nome era già usato)
   writeBin: (f, r, bytes) => {
@@ -109,6 +117,16 @@ const ops = {
     if (!fs.existsSync(pa) || fs.existsSync(pb)) return { ok: true };
     fs.mkdirSync(path.dirname(pb), { recursive: true });
     fs.copyFileSync(pa, pb); return { ok: true };
+  },
+  // per la sincronizzazione nel cloud: esistenza, lettura e rinomina di un'immagine
+  hasBin: (f, r) => ({ ok: true, exists: fs.existsSync(rel(f, r, 'img')) }),
+  readBin: (f, r) => ({ ok: true, bytes: fs.readFileSync(rel(f, r, 'img')) }),
+  renameBin: (f, a, b) => {
+    const pa = rel(f, a, 'img'), pb = rel(f, b, 'img');
+    if (!fs.existsSync(pa)) return { ok: true };
+    if (fs.existsSync(pb)) return { error: 'esiste già il file ' + b };
+    fs.mkdirSync(path.dirname(pb), { recursive: true });
+    fs.renameSync(pa, pb); return { ok: true };
   }
 };
 
