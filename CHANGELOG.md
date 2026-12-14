@@ -1,5 +1,14 @@
 # Novità
 
+## 1.5.0
+- **Cloud facoltativo** (*File → Cloud…*): le note, i quaderni e le immagini si sincronizzano con un tuo progetto Supabase, sul desktop e sul web. Un indicatore ☁ mostra lo stato.
+- La sincronizzazione avviene nota per nota. Se la stessa nota cambia in due posti, la versione remota diventa una copia "(conflitto data)": nessun testo va perso.
+- Le eliminazioni si propagano solo dal **Quaderno**, non dalle cartelle modificate da fuori.
+- Le immagini si sincronizzano anche sul web.
+- Sul desktop il token di accesso è cifrato; la password non viene mai salvata.
+- I nomi delle immagini nuove hanno un suffisso casuale, per evitare doppioni tra dispositivi.
+- Senza configurazione cloud l'app non fa nessuna richiesta di rete.
+
 ## 1.4.0
 - **Stile Moderno**: un interruttore in alto a destra nella barra del titolo passa dallo stile Windows 3.1 a uno stile chiaro e pulito: foglio appena off-white, testo e titoli in Hanken Grotesk, margine opzionale in rosso corallo. La scelta resta salvata. Il carattere è incluso nell'app e funziona anche senza internet.
 - **Barra strumenti a icone**: icone disegnate apposta per Quaderno (indietro/avanti, libreria, nuova nota, evidenziatori, sottolineato, gomma, collega, immagine, margine), con il nome del comando al passaggio del mouse. Il margine si accende e si spegne con un pulsante.
