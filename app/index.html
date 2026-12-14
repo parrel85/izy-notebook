@@ -1484,7 +1484,7 @@ async function moveNote(n, nb){
   } else {
     const bad = await cloudCopyImages(n.html, n.nb ? n.nb + '/' : '', nb ? nb + '/' : '');   // web con il cloud: le immagini sono nel bucket
     n.nb = nb; n.num = nextNum(nb, n); n._w = true; persist();
-    if (bad) warn = `${bad} immagini non copiate nel cloud: riprova a spostare la nota quando sei in linea.`;
+    if (bad) warn = `"${n.title}" spostata nel quaderno ${nbName(nb)}: ${bad} immagini verranno copiate al ritorno in linea.`;
   }
   if (n === cur){ db.settings.lastNb = nb; saveSettings(); resolveImages(); }
   cloudSoon(3000);
@@ -1531,7 +1531,7 @@ async function renameNotebook(nb){
     db.settings.notebooks = (db.settings.notebooks || []).map(x => x === nb ? nn : x);
     for (const n of db.notes) if (n.nb === nb){ n.nb = nn; n._w = true; }
     persist();
-    if (bad) warn = `${bad} immagini non copiate nel cloud.`;
+    if (bad) warn = `${bad} immagini verranno copiate al ritorno in linea.`;
   }
   if (db.settings.lastNb === nb) db.settings.lastNb = nn;
   if (cloud.sync) cloud.sync.markNotebookDeleted(nb);   // nel cloud: eliminazione più creazione
@@ -2543,7 +2543,7 @@ function cloudRun({force = false} = {}){
   const key = cloud.key, prev = cloud.status;
   const p = (async () => {
     let r;
-    try { r = await s.run(); }
+    try { await cloudRetryCopies(); r = await s.run(); }
     catch(e){
       if (e && e.cloudBusy && s === cloud.sync){ if (cloud.status === 'busy') cloudSet(prev === 'busy' ? 'ok' : prev, cloud.err); cloudSoon(3000); return {pulled:0, pushed:0, conflicts:[], renamed:[], skipped:'busy'}; }
       if (s === cloud.sync) cloudSet(e && e.offline ? 'offline' : 'error', String(e && e.message || e));
@@ -2590,7 +2590,10 @@ async function cloudUploadImage(dir, name, file){
 }
 /* web senza cartella: i riferimenti alle immagini sono relativi al quaderno, quindi
    spostando una nota (o rinominando il quaderno) le immagini si copiano nel bucket
-   da from+p a to+p, come copyBin sul disco. Restituisce quante non sono state copiate. */
+   da from+p a to+p, come copyBin sul disco. Le copie non riuscite (senza rete) restano
+   in state.copyPending e si riprovano all'inizio di ogni giro, prima di inviare le note.
+   Restituisce quante non sono state copiate. */
+const copyGone = e => e && (e.status === 404 || (e.body && typeof e.body === 'object' && String(e.body.statusCode) === '404'));
 async function cloudCopyImages(html, from, to){
   const api = cloud.api, st = cloud.state, key = cloud.key;
   if (backend || !cloud.sync || !api || !api.user()) return 0;
@@ -2600,14 +2603,37 @@ async function cloudCopyImages(html, from, to){
   for (const p of list){
     try { await api.copy(from + p, to + p); }
     catch(e){
-      const gone = e && (e.status === 404 || (e.body && typeof e.body === 'object' && String(e.body.statusCode) === '404'));
-      if (!gone) bad++;   // immagine mai arrivata nel bucket: non c'è niente da copiare
+      if (!copyGone(e)){   // immagine mai arrivata nel bucket: non c'è niente da copiare
+        bad++;
+        if (st){
+          st.copyPending = (st.copyPending || []).filter(c => c.to !== to + p);
+          st.copyPending.push({from: from + p, to: to + p});
+        }
+      }
       continue;
     }
     if (st){ st.images = st.images || {}; st.images[to + p] = true; }
   }
   if (st && list.size && key === cloud.key) syncStateSave(key, st);
   return bad;
+}
+/* copie in sospeso (vedi sopra). Un errore di rete o di accesso interrompe il giro come gli altri. */
+async function cloudRetryCopies(){
+  const api = cloud.api, st = cloud.state, key = cloud.key;
+  if (!api || !st || !(st.copyPending || []).length) return;
+  let done = 0;
+  for (const c of st.copyPending.slice()){
+    try { await api.copy(c.from, c.to); st.images = st.images || {}; st.images[c.to] = true; }
+    catch(e){
+      if (e && (e.offline || e.auth)) throw e;
+      if (!copyGone(e)) continue;   // altro errore: si riprova al giro dopo
+    }
+    st.copyPending = st.copyPending.filter(x => x !== c); done++;
+  }
+  if (done && key === cloud.key){
+    syncStateSave(key, st);
+    resolveImages();   // le immagini della nota aperta ora ci sono
+  }
 }
 /* scrive subito (senza il ritardo di persist) e senza far ripartire un giro */
 async function cloudFlush(){

@@ -465,6 +465,33 @@ test('web senza cartella: spostare una nota con immagine nel cloud copia l\'imma
   } finally { await fake.stop(); }
 });
 
+test('web senza cartella: nota con immagine spostata senza rete, la copia si fa al ritorno in linea', async () => {
+  const fake = await startFake();
+  try {
+    const A = await openDevice(browser, fake);
+    await syncNow(A);
+    await typeNote(A, 'Foto', 'guarda ');
+    const src = await insertPng(A);
+    await syncNow(A);
+    await A.device.context.setOffline(true);
+    await A.evaluate(async () => { const q = window.__quaderno; await q.moveNote(q.cur, 'Fisica'); });
+    assert.ok(!objKeys(fake).some(k => k.endsWith('/Fisica/' + src)), 'senza rete nessuna copia');
+    assert.match(await A.locator('#st-msg').innerText(), /verranno copiate al ritorno in linea/);
+    await syncNow(A);
+    await A.device.context.setOffline(false);
+    const r = await syncNow(A);
+    assert.ok(!r.error, 'giro riuscito: ' + (r && r.error));
+    assert.ok(objKeys(fake).some(k => k.endsWith('/Fisica/' + src)), 'immagine copiata in Fisica/: ' + objKeys(fake).join(', '));
+    assert.deepEqual(await A.evaluate(() => window.__quaderno.cloud.state.copyPending || []), []);
+    await imgShown(A);
+    const B = await openDevice(browser, fake, { folder: 'mem' });
+    await syncNow(B);
+    assert.ok(await B.evaluate(s => window.__mem.bins.has('Fisica/' + s), src), 'B scarica l\'immagine nel nuovo quaderno');
+    noErrors(A, B);
+    await A.device.context.close(); await B.device.context.close();
+  } finally { await fake.stop(); }
+});
+
 test('web senza cartella: rinominare un quaderno copia le immagini delle sue note', async () => {
   const fake = await startFake();
   try {
